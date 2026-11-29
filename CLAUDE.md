@@ -178,7 +178,7 @@ ni un pseudo changé à chaque tentative (pas de système de compte). Pour ferme
 
 Cache nommé `yams-vN`. **Toujours bumper le numéro** à chaque déploiement
 significatif pour forcer l'invalidation du cache sur tous les appareils.
-Numéro actuel en production : `yams-v52` (la prochaine mise en ligne passera à `yams-v53`).
+Numéro actuel en production : `yams-v53` (la prochaine mise en ligne passera à `yams-v54`).
 
 ## Workflow Git
 
@@ -445,6 +445,10 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   blocage hors production. Les règles des cases sont dans avent.js, donc lisibles d'avance.
 
 ## Version actuelle
+
+**1.16.4** — échange de mini-jeux (demande de Clément le 2026-11-29) : case 2 La tour, case 12 Dé-Tan, case 4 Tape le
+lutin, case 14 Le métro des dés. Les fichiers gardent leur ancien préfixe : le numéro de case vient de `?case=` (Dé-Tan,
+hors kit, affichait « Case 2 » en dur : corrigé en 12).
 
 **1.16.3** — Classements, onglet Défi : les jours de décembre qui ont une case, le classement de la grille du jour
 et celui du mini-jeu de la case côte à côte (top 5 chacun, ta ligne et ton rang en dessous, « Tout voir » qui déplie

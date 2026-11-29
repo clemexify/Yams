@@ -217,7 +217,7 @@ function aventPartager(n){
 
 // ── Mini-jeu, dans une iframe par-dessus le calendrier ──
 // À augmenter à chaque modification des jeux, sinon le navigateur garde l'ancienne version
-const AVENT_JEUX_V=30;
+const AVENT_JEUX_V=31;
 let aventJeuN=null,aventJeuRun=null,aventAttente=null;
 function aventJouerJeu(n){
   const cfg=AVENT_CASES[n],c=(aventEtat().cases||{})[n]||{};
