@@ -653,8 +653,8 @@ function setMode(m){
   }
 }
 function onGo(){
-  // nouveau joueur : on lui demande son prénom avant la première partie (une seule fois par visite)
-  if(!prenomConnu()&&!prenomRefuse){ouvrirPrenom(onGo);return;}
+  // nouveau joueur : on lui demande son prénom avant la première partie
+  if(!prenomConnu()){ouvrirPrenom(onGo);return;}
   if(mode==='daily')launchDaily();
   else if(mode==='parcours'){
     const name=document.getElementById('pname-parcours').value.trim()||NOM_DEFAUT;
@@ -3191,7 +3191,7 @@ async function loadHomepageStats(){
    bien rendu au bouton menu à la fermeture. */
 // ══ PRÉNOM ══ affiché en petit en haut à gauche de l'accueil ; une invite le demande au nouveau joueur
 const prenomConnu=()=>{let n='';try{n=localStorage.getItem(PLAYER_NAME_KEY)||localStorage.getItem(DAILY_PSEUDO_KEY)||'';}catch(e){}return n&&!estNomDefaut(n)?n:'';};
-let prenomPuis=null,prenomRefuse=false;
+let prenomPuis=null;
 function majPrenom(){
   const n=prenomConnu(),b=document.getElementById('ss-prenom'),tx=document.getElementById('ss-prenom-t');if(!b||!tx)return;
   tx.textContent=n||tr('Ton prénom','Your name');b.classList.toggle('vide',!n);
@@ -3203,7 +3203,6 @@ function ouvrirPrenom(ensuite){
   const n=prenomConnu(),m=document.getElementById('mprenom'),i=document.getElementById('mprenom-in');
   document.getElementById('mprenom-t').textContent=n?tr('Ton prénom','Your name'):tr('Comment tu t\'appelles ?','What\'s your name?');
   document.getElementById('mprenom-ok').textContent=prenomPuis?tr('C\'est parti !','Let\'s go!'):tr('Valider','Save');
-  document.getElementById('mprenom-sans').hidden=!prenomPuis;
   i.value=n;m.classList.add('on');setTimeout(()=>i.focus(),60);
 }
 function fermerPrenom(suite){
@@ -3215,7 +3214,6 @@ function validerPrenom(){
   try{localStorage.setItem(PLAYER_NAME_KEY,v);}catch(e){}
   majPrenom();fermerPrenom(true);
 }
-function sansPrenom(){prenomRefuse=true;fermerPrenom(true);}
 function ouvrirMenu(){document.getElementById('ss-menu-btn').focus({preventScroll:true});document.getElementById('mmenu').classList.add('on');}
 function fermerMenu(){const m=document.getElementById('mmenu');if(m.classList.contains('on'))fermerModale(m);}
 /* Ferme le menu avant d'ouvrir un autre écran ou une autre modale */

@@ -1028,8 +1028,6 @@ html[lang="en"] .fr-seul{display:none}
 @media(hover:hover){.ss-prenom:hover{color:var(--tx)}.ss-prenom:hover svg{color:var(--tx)}}
 .prenom-box .sinput{display:block;margin:14px 0 12px}
 .prenom-box .btn-go{width:100%;max-width:none;margin:0}
-.mprenom-sans{display:block;margin:12px auto 0;background:none;border:0;color:var(--mu2);font-size:var(--f2);text-decoration:underline;font-family:inherit}
-.mprenom-sans[hidden]{display:none}
 .ss-menu-btn{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:10px;z-index:2;
   width:44px;height:44px;padding:0;background:none;display:flex;align-items:center;justify-content:center;
   color:var(--mu2);-webkit-tap-highlight-color:transparent;transition:color .2s;animation:none !important}

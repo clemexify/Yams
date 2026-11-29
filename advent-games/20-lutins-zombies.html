@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>La nuit des lutins zombies | Mon Yams</title>
+<link rel="stylesheet" href="shared/kit.css?v=2">
+</head>
+<body>
+<script src="shared/pont.js?v=3"></script>
+<script src="shared/kit.js?v=4"></script>
+<script>
+// La nuit des lutins zombies : un jeu de survie.
+// Le Père Noël tient la place du village face à des vagues de lutins zombies. Il lance des
+// cadeaux tout seul, sur le lutin le plus proche ; le joueur ne fait que le déplacer (joystick
+// sous le doigt). Les lutins vaincus lâchent des dés : cinq dés font une main du Yams, et la
+// figure donne un pouvoir. Paire : il lance plus vite. Brelan : un cadeau de plus, en éventail.
+// Full : les cadeaux transpercent. Suite : un sucre d'orge tourne autour de lui. Carré : onde
+// de choc. Yams : tous les lutins de la place tombent et le Père Noël retrouve sa santé.
+(()=>{
+const K=Kit,C=K.C,t=K.t;
+const W=400,H=640,HAUT=58,VIE=5;
+let S;
+
+function demarrer(){
+  S={x:W/2,y:H/2+20,vx:0,vy:0,vie:VIE,inv:0,tps:0,score:0,vague:0,pause:1.5,aSortir:0,sortie:0,lutins:[],tirs:[],des:[],main:[],ang:-Math.PI/2,eclair:0,taches:[],
+     cadence:.6,nbTirs:1,perce:0,orbites:0,degats:1,tirT:0,angOrb:0,tues:0,meilleure:null,pouvoirs:[],onde:null,annonce:null,joy:null};
+  majStats();
+}
+function majStats(){K.stat('score',Math.floor(S.score));K.stat('vie',S.vie);}
+
+// ── Joystick : le doigt posé n'importe où devient le centre, on glisse pour diriger ──
+function bas(x,y){S.joy={ox:x,oy:y,x,y};}
+function glisse(x,y){if(S.joy){S.joy.x=x;S.joy.y=y;}}
+function haut(){S.joy=null;}
+const fl={ArrowLeft:0,ArrowRight:0,ArrowUp:0,ArrowDown:0};
+function touche(k,b){if(k in fl)fl[k]=b?1:0;}
+
+// ── Vagues ──
+function nouvelleVague(){
+  S.vague++;S.aSortir=10+(S.vague-1)*5;S.sortie=0;
+  // les premières vagues n'arrivent que par deux côtés
+  const b0=K.ent(0,3);S.cotes=S.vague<=2?[b0,(b0+2)%4]:[0,1,2,3];
+  S.annonce={txt:t(`Vague ${S.vague}`,`Wave ${S.vague}`),t:0};K.son('go');
+  if(S.vague>1){const b=100*(S.vague-1);S.score+=b;K.texte(W/2,H/2-60,t(`Vague tenue +${b}`,`Wave cleared +${b}`),C.g,18);}
+}
+function sortirLutin(){
+  const v=S.vague,r=Math.random();
+  let type='lutin';if(v>=2&&r<.22+v*.02)type='coureur';else if(v>=3&&r<.22+v*.02+Math.min(.35,(v-2)*.07))type='casque';if(v>=3&&r>.86-v*.01)type='costaud';
+  // au-delà de la vague 7, chaque vague est 12 % plus rapide et 20 % plus solide
+  const dur=v>7?Math.pow(1.1,v-7):1,solide=v>7?Math.pow(1.15,v-7):1;
+  const T={lutin:{pv:1,vit:44+v*3,r:13},casque:{pv:2,vit:40+v*3,r:14},coureur:{pv:1,vit:72+v*2,r:10},costaud:{pv:4+Math.floor(v/2),vit:28+v,r:19}}[type];
+  // jamais à moins de 150 px du Père Noël, et jamais sous le bandeau du haut
+  let x,y,essai=0;do{const bord=S.cotes[K.ent(0,S.cotes.length-1)];
+    x=bord===1?W+20:bord===3?-20:K.rnd(20,W-20);y=bord===0?HAUT:bord===2?H+20:K.rnd(HAUT+20,H-20);}while(Math.hypot(x-S.x,y-S.y)<150&&++essai<12);
+  const pv=Math.round(T.pv*solide);
+  S.lutins.push({x,y,type,pv,pvMax:pv,vit:Math.min(150,T.vit*dur*K.rnd(.9,1.1)),r:T.r*1.2,ph:Math.random()*6,touche:0});
+}
+
+// ── Tir automatique : un cadeau vers le lutin le plus proche ──
+function tirer(){
+  let cible=null,bd=1e9;for(const l of S.lutins){const d=Math.hypot(l.x-S.x,l.y-S.y);if(d<bd){bd=d;cible=l;}}
+  if(!cible||bd>230)return;
+  const a0=Math.atan2(cible.y-S.y,cible.x-S.x),n=S.nbTirs;S.ang=a0;S.eclair=.08;
+  const bx=S.x+Math.cos(a0)*30,by=S.y+Math.sin(a0)*30;
+  for(let i=0;i<n;i++){const a=a0+(i-(n-1)/2)*.22;S.tirs.push({x:bx,y:by,vx:Math.cos(a)*400,vy:Math.sin(a)*400,perce:S.perce,rot:0,vus:new Set(),coul:[C.r,C.g,C.y,C.b][K.ent(0,3)]});}
+  if(S.tps-(S.bipT||0)>.25){S.bipT=S.tps;K.bip(620+Math.random()*80,.04,'triangle',.035);}
+}
+function blesser(l,d){
+  l.pv-=d;l.touche=.12;
+  if(l.pv<=0){
+    const i=S.lutins.indexOf(l);if(i>=0)S.lutins.splice(i,1);
+    S.tues++;S.score+=10*S.vague;K.eclats(l.x,l.y,['#8fbf6a','#9a1414',C.r],12,160);
+    // une tache de sang dans la neige, qui s'efface en une dizaine de secondes
+    const gouttes=Array.from({length:K.ent(4,7)},()=>({dx:K.rnd(-14,14),dy:K.rnd(-10,10),r:K.rnd(2,6)}));
+    S.taches.push({x:l.x,y:l.y+6,r:K.rnd(8,12)*(l.r/15),g:gouttes,t:10});if(S.taches.length>70)S.taches.shift();K.bip(220,.06,'square',.04);
+    // un dé tombe une fois sur deux (toujours pour un costaud)
+    if(l.type==='costaud'||S.vague<=2||Math.random()<.5)S.des.push({x:l.x,y:l.y,f:K.ent(1,6),t:12,a:Math.random()*6});
+  }
+}
+function pouvoir(m){
+  const id=m.id;let txt;
+  // pouvoirs plafonnés : sans plafond, un bon joueur devenait immortel. Un pouvoir déjà au maximum
+  // rend un cœur (ou 200 points si la santé est pleine), et la bulle le dit.
+  const auMax={paire:S.cadence<=.32,brelan:S.nbTirs>=3,full:S.perce>=2&&S.nbTirs>=3,suite:S.orbites>=3,carre:S.degats>=3}[id];
+  if(auMax){
+    if(id==='carre')S.onde={r:0,max:190};
+    if(S.vie<VIE){S.vie++;txt=t(`${m.nom} : pouvoir au maximum, un cœur de plus`,`${m.nom}: power maxed out, one more heart`);}
+    else{S.score+=200;txt=t(`${m.nom} : pouvoir au maximum, +200 points`,`${m.nom}: power maxed out, +200 points`);}
+    S.pouvoirs.push(id);K.bulle(txt,1800);majStats();return;}
+  if(id==='paire'){S.cadence=Math.max(.32,S.cadence*.8);txt=t('Paire : il lance plus vite','Pair: faster throws');}
+  else if(id==='brelan'){S.nbTirs=Math.min(3,S.nbTirs+1);txt=t('Brelan : un cadeau de plus','Three of a kind: one more gift');}
+  else if(id==='full'){S.perce=Math.min(2,S.perce+1);S.nbTirs=Math.min(3,S.nbTirs+1);txt=t('Full : un cadeau de plus, qui transperce','Full house: one more gift, which pierces');}
+  else if(id==='suite'){S.orbites=Math.min(3,S.orbites+1);txt=t('Suite : un sucre d\'orge en orbite','Straight: an orbiting candy cane');}
+  else if(id==='carre'){S.degats=Math.min(3,S.degats+1);S.onde={r:0,max:190};txt=t('Carré : onde de choc, et plus de dégâts','Four of a kind: shockwave, and more damage');}
+  else if(id==='yams'){S.onde={r:0,max:700};S.vie=VIE;txt=t('Yams ! Ho ho ho !','Yams! Ho ho ho!');K.secoue(14);}
+  else{S.vie=Math.min(VIE,S.vie+1);txt=t('Somme : un cœur de plus','Sum: one more heart');}
+  S.pouvoirs.push(m.id);K.bulle(txt,1800);
+}
+
+function maj(dt){
+  S.tps+=dt;S.inv=Math.max(0,S.inv-dt);S.eclair=Math.max(0,S.eclair-dt);
+  for(let i=S.taches.length-1;i>=0;i--){S.taches[i].t-=dt;if(S.taches[i].t<=0)S.taches.splice(i,1);}
+  // sans cible, l'arme suit la marche
+  if(!S.lutins.length&&Math.hypot(S.vx,S.vy)>10)S.ang=Math.atan2(S.vy,S.vx);
+  if(S.annonce){S.annonce.t+=dt;if(S.annonce.t>1.6)S.annonce=null;}
+  // déplacement
+  let dx=fl.ArrowRight-fl.ArrowLeft,dy=fl.ArrowDown-fl.ArrowUp;
+  if(S.joy){const jx=S.joy.x-S.joy.ox,jy=S.joy.y-S.joy.oy,d=Math.hypot(jx,jy);if(d>4){const k=Math.min(1,d/45);dx=jx/d*k;dy=jy/d*k;}}
+  const n=Math.hypot(dx,dy);if(n>1){dx/=n;dy/=n;}
+  S.vx=dx*165;S.vy=dy*165;S.x=K.clamp(S.x+S.vx*dt,18,W-18);S.y=K.clamp(S.y+S.vy*dt,HAUT+22,H-18);
+  // vagues
+  if(!S.aSortir&&!S.lutins.length){S.pause-=dt;if(S.pause<=0){nouvelleVague();S.pause=1.8;}}
+  if(S.aSortir>0){S.sortie-=dt;if(S.sortie<=0){sortirLutin();S.aSortir--;S.sortie=Math.max(.2,.9-S.vague*.08)*K.rnd(.6,1.3);
+    // après la vague 7, ils sortent par grappes de 2 ou 3
+    if(S.vague>7)for(let k=K.ent(1,2);k>0&&S.aSortir>0;k--){sortirLutin();S.aSortir--;}}}
+  // tir
+  S.tirT-=dt;if(S.tirT<=0&&S.lutins.length){tirer();S.tirT=S.cadence;}
+  for(let i=S.tirs.length-1;i>=0;i--){const p=S.tirs[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=dt*10;
+    if(p.x<-20||p.x>W+20||p.y<HAUT-20||p.y>H+20){S.tirs.splice(i,1);continue;}
+    for(const l of [...S.lutins]){if(p.vus.has(l))continue;if(Math.hypot(l.x-p.x,l.y-p.y)<l.r+6){p.vus.add(l);blesser(l,S.degats);
+      if(p.perce--<=0){S.tirs.splice(i,1);break;}}}}
+  // sucres d'orge en orbite
+  S.angOrb+=dt*3.2;
+  for(let k=0;k<S.orbites;k++){const a=S.angOrb+k*Math.PI*2/S.orbites,ox=S.x+Math.cos(a)*54,oy=S.y+Math.sin(a)*54;
+    for(const l of [...S.lutins])if(Math.hypot(l.x-ox,l.y-oy)<l.r+9&&l.touche<=0)blesser(l,S.degats);}
+  // onde de choc
+  if(S.onde){S.onde.r+=520*dt;for(const l of [...S.lutins])if(Math.hypot(l.x-S.x,l.y-S.y)<S.onde.r)blesser(l,99);if(S.onde.r>S.onde.max)S.onde=null;}
+  // lutins : ils marchent vers le Père Noël en titubant, et se poussent entre eux
+  for(const l of S.lutins){l.ph+=dt*5;l.touche=Math.max(0,l.touche-dt);
+    const a=Math.atan2(S.y-l.y,S.x-l.x)+Math.sin(l.ph*.6)*.35,v=l.vit*(l.touche>0?.3:1);
+    l.x+=Math.cos(a)*v*dt;l.y+=Math.sin(a)*v*dt;
+    if(Math.hypot(l.x-S.x,l.y-S.y)<l.r+16&&S.inv<=0){S.vie--;S.inv=1.2;K.son('aie');K.secoue(10);K.texte(S.x,S.y-40,t('Aïe !','Ouch!'),C.r,18);
+      // les lutins autour sont repoussés
+      for(const o of S.lutins){const d=Math.hypot(o.x-S.x,o.y-S.y);if(d<90){o.x+=(o.x-S.x)/d*50;o.y+=(o.y-S.y)/d*50;}}
+      majStats();if(S.vie<=0){fin();return;}}}
+  for(let a=0;a<S.lutins.length;a++)for(let b=a+1;b<S.lutins.length;b++){const A=S.lutins[a],B=S.lutins[b],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy),m=A.r+B.r-4;
+    if(d<m&&d>0){const p=(m-d)/2,nx=dx/d,ny=dy/d;A.x-=nx*p;A.y-=ny*p;B.x+=nx*p;B.y+=ny*p;}}
+  // dés à ramasser : ils sont attirés de près, et fondent au bout de 9 s
+  for(let i=S.des.length-1;i>=0;i--){const d=S.des[i];d.t-=dt;d.a+=dt*2;
+    if(d.t<=0){S.des.splice(i,1);continue;}
+    const dist=Math.hypot(d.x-S.x,d.y-S.y);if(dist<70){d.x+=(S.x-d.x)*Math.min(1,dt*8);d.y+=(S.y-d.y)*Math.min(1,dt*8);}
+    if(dist<18){S.des.splice(i,1);S.main.push(d.f);K.son('point');K.texte(S.x,S.y-34,String(d.f),C.y,18);
+      if(S.main.length>=5){const m=K.main(S.main),p=m.pts*10;S.score+=p;if(!S.meilleure||m.pts>S.meilleure.pts)S.meilleure=m;
+        K.texte(W/2,H/2-90,`${m.nom} +${p}`,m.id==='yams'?C.y:C.tx,26);K.son(m.id==='yams'?'yams':'bonus');pouvoir(m);S.main=[];}}}
+  majStats();
+}
+function fin(){
+  K.fin({score:Math.floor(S.score),titre:['Le Père Noël est submergé','Santa is overrun'],details:[
+    [S.vague,['Vague atteinte','Wave reached']],[S.tues,['Lutins vaincus','Elves defeated']],
+    [S.meilleure?`${S.meilleure.nom} ${S.meilleure.pts*10}`:'·',['Meilleure main','Best hand']],[Math.floor(S.tps)+' s',['Tenu','Survived']]]});
+}
+
+// ── Dessin ──
+function pereNoel(c,x,y,clign){
+  if(clign)return;
+  const a=S?S.ang:-Math.PI/2,pas=S&&Math.hypot(S.vx,S.vy)>10?Math.sin(K.tFrame/80)*3:0;
+  c.save();c.translate(x,y);c.scale(1.2,1.2);
+  c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(2,4,17,15,0,0,7);c.fill();
+  c.rotate(a+Math.PI/2); // le haut du dessin regarde vers la cible
+  // bottes qui dépassent en marchant
+  c.fillStyle='#1c1a24';c.beginPath();c.ellipse(-6,4+pas,4,6,0,0,7);c.ellipse(6,4-pas,4,6,0,0,7);c.fill();
+  // hotte sur le dos
+  c.fillStyle='#7a5230';c.beginPath();c.ellipse(0,10,11,8,0,0,7);c.fill();c.fillStyle='#5c3c22';c.fillRect(-9,4,18,3);
+  c.fillStyle=C.y;c.fillRect(-4,8,5,5);c.fillStyle=C.g;c.fillRect(2,9,5,4);
+  // épaules et manteau
+  c.fillStyle='#d63a3a';c.beginPath();c.ellipse(0,1,15,10,0,0,7);c.fill();
+  // manches qui tiennent l'arme, avec leurs poignets de fourrure
+  c.strokeStyle='#c22f2f';c.lineCap='round';c.lineWidth=6;c.beginPath();c.moveTo(-12,-1);c.lineTo(-5,-9);c.moveTo(12,-1);c.lineTo(5,-13);c.stroke();
+  c.strokeStyle='#f4f1ea';c.lineWidth=6;c.beginPath();c.moveTo(-6,-8);c.lineTo(-5,-9);c.moveTo(6,-12);c.lineTo(5,-13);c.stroke();
+  // l'arme : un canon à cadeaux rayé comme un sucre d'orge, tenu à deux mains
+  c.fillStyle='#3a3f52';K.rr(c,-3,-30,6,24,2);c.fill();
+  c.fillStyle='#f4f1ea';for(let k=0;k<4;k++)c.fillRect(-3,-29+k*6,6,2.5);
+  c.fillStyle=C.r;c.fillRect(-4,-32,8,4);
+  c.fillStyle='#1c1a24';c.beginPath();c.arc(-4,-10,3.2,0,7);c.arc(4,-14,3.2,0,7);c.fill(); // moufles
+  // éclair du tir
+  if(S&&S.eclair>0){c.fillStyle=`rgba(255,220,120,${S.eclair/.08})`;c.beginPath();c.moveTo(0,-46);c.lineTo(-6,-33);c.lineTo(6,-33);c.closePath();c.fill();}
+  // tête vue de dessus : bonnet rouge, bord blanc, pompon qui pend vers l'arrière
+  c.fillStyle='#e05050';c.beginPath();c.moveTo(-6,-1);c.quadraticCurveTo(0,-9,6,-1);c.quadraticCurveTo(4,8,-2,9);c.closePath();c.fill();
+  c.strokeStyle='#f4f1ea';c.lineWidth=2.5;c.beginPath();c.arc(0,-1,6.5,Math.PI*1.05,Math.PI*1.95);c.stroke();
+  c.fillStyle='#f4f1ea';c.beginPath();c.arc(-3,10,3,0,7);c.fill();
+  c.restore();
+}
+function lutin(c,l){
+  const s=l.r/13,bob=Math.sin(l.ph)*2;c.save();c.translate(l.x,l.y+bob);c.scale(s,s);
+  c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(0,15,11,4,0,0,7);c.fill();
+  const peau=l.touche>0?'#ffffff':l.type==='costaud'?'#7aa35a':'#8fbf6a';
+  // bras tendus vers l'avant
+  c.strokeStyle=peau;c.lineWidth=3.5;c.lineCap='round';c.beginPath();c.moveTo(-7,2);c.lineTo(-12,-4+Math.sin(l.ph)*2);c.moveTo(7,2);c.lineTo(12,-4-Math.sin(l.ph)*2);c.stroke();
+  c.fillStyle=l.type==='coureur'?'#5a3b6e':'#3f6a3a';K.rr(c,-8,-1,16,15,5);c.fill();
+  c.fillStyle='#8a2f2f';c.fillRect(-8,8,16,3); // ceinture déchirée
+  c.fillStyle=peau;c.beginPath();c.arc(0,-8,8,0,7);c.fill();
+  c.beginPath();c.moveTo(-7,-9);c.lineTo(-13,-13);c.lineTo(-7,-5);c.fill();c.beginPath();c.moveTo(7,-9);c.lineTo(13,-13);c.lineTo(7,-5);c.fill();
+  // yeux rouges qui brillent, bouche de travers
+  c.fillStyle='#ff3b3b';c.shadowColor='#ff3b3b';c.shadowBlur=6;c.beginPath();c.arc(-3,-9,1.7,0,7);c.arc(3,-9,1.7,0,7);c.fill();c.shadowBlur=0;
+  c.strokeStyle='#2a3a12';c.lineWidth=1.3;c.beginPath();c.moveTo(-3,-4);c.lineTo(0,-5);c.lineTo(3,-3);c.stroke();
+  // bonnet pointu tout abîmé, ou casque cabossé
+  if(l.type==='casque'){c.fillStyle='#8a93a6';c.beginPath();c.arc(0,-10,9,Math.PI,0);c.fill();c.fillRect(-10,-11,20,3);c.restore();
+    if(l.pvMax>1){c.fillStyle='rgba(0,0,0,.5)';c.fillRect(l.x-12,l.y-l.r-14,24,3);c.fillStyle=C.r;c.fillRect(l.x-12,l.y-l.r-14,24*l.pv/l.pvMax,3);}return;}
+  c.fillStyle='#6e2a2a';c.beginPath();c.moveTo(-8,-13);c.quadraticCurveTo(0,-26,9,-27);c.lineTo(7,-13);c.closePath();c.fill();
+  c.fillStyle='#bdb8a8';c.fillRect(-9,-15,17,3);
+  c.restore();
+  if(l.pvMax>1){c.fillStyle='rgba(0,0,0,.5)';c.fillRect(l.x-12,l.y-l.r-14,24,3);c.fillStyle=C.r;c.fillRect(l.x-12,l.y-l.r-14,24*l.pv/l.pvMax,3);}
+}
+function cadeau(c,p){
+  c.save();c.translate(p.x,p.y);c.rotate(p.rot);c.fillStyle=p.coul;c.fillRect(-5,-5,10,10);c.fillStyle='#fff';c.fillRect(-1.2,-5,2.4,10);c.fillRect(-5,-1.2,10,2.4);c.restore();
+}
+function sucre(c,x,y,a){
+  c.save();c.translate(x,y);c.rotate(a);c.lineCap='round';c.lineWidth=5;
+  c.strokeStyle='#fff';c.beginPath();c.moveTo(0,9);c.lineTo(0,-3);c.arc(4,-3,4,Math.PI,0);c.stroke();
+  c.strokeStyle=C.r;c.lineWidth=5;c.setLineDash([2.5,3]);c.beginPath();c.moveTo(0,9);c.lineTo(0,-3);c.arc(4,-3,4,Math.PI,0);c.stroke();c.setLineDash([]);c.restore();
+}
+let plaques=null;
+function dessiner(c,dt){
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#161c34');g.addColorStop(1,'#222a48');c.fillStyle=g;c.fillRect(0,0,W,H);
+  if(!plaques)plaques=Array.from({length:18},()=>({x:Math.random()*W,y:HAUT+Math.random()*(H-HAUT),r:K.rnd(20,60)}));
+  c.fillStyle='rgba(233,238,247,.05)';for(const p of plaques){c.beginPath();c.ellipse(p.x,p.y,p.r,p.r*.5,0,0,7);c.fill();}
+  // la place : un sapin au centre, des lanternes aux coins
+  c.fillStyle='rgba(39,196,126,.07)';c.beginPath();c.moveTo(W/2,H/2-70);c.lineTo(W/2+50,H/2+30);c.lineTo(W/2-50,H/2+30);c.fill();
+  if(!S){K.neige(c,W,H,dt,50);pereNoel(c,W/2,H/2+40,false);lutin(c,{x:W/2-90,y:H/2-40,r:13,ph:K.temps*5,touche:0,type:'lutin',pvMax:1});lutin(c,{x:W/2+100,y:H/2+60,r:19,ph:K.temps*5+2,touche:0,type:'costaud',pvMax:1});return;}
+  for(const d of S.des)K.de(c,d.x,d.y,18,d.f,{angle:Math.sin(d.a)*.25,eclat:S.main.includes(d.f)?C.g:'rgba(245,200,66,.7)',alpha:d.t<2?(Math.floor(d.t*6)%2?.4:1):1});
+  for(const tc of S.taches){c.globalAlpha=Math.min(1,tc.t/3)*.75;c.fillStyle='#8a1010';c.beginPath();c.ellipse(tc.x,tc.y,tc.r,tc.r*.6,0,0,7);c.fill();
+    for(const g of tc.g){c.beginPath();c.arc(tc.x+g.dx,tc.y+g.dy,g.r*.6,0,7);c.fill();}}c.globalAlpha=1;
+  for(const l of S.lutins)lutin(c,l);
+  for(const p of S.tirs)cadeau(c,p);
+  for(let k=0;k<S.orbites;k++){const a=S.angOrb+k*Math.PI*2/S.orbites;sucre(c,S.x+Math.cos(a)*54,S.y+Math.sin(a)*54,a);}
+  if(S.onde){c.strokeStyle=`rgba(245,200,66,${Math.max(0,1-S.onde.r/S.onde.max)})`;c.lineWidth=8;c.beginPath();c.arc(S.x,S.y,S.onde.r,0,7);c.stroke();}
+  pereNoel(c,S.x,S.y,S.inv>0&&Math.floor(S.inv*12)%2===0);
+  K.neige(c,W,H,dt,40);
+  // joystick sous le doigt
+  if(S.joy){c.strokeStyle='rgba(236,234,246,.25)';c.lineWidth=2;c.beginPath();c.arc(S.joy.ox,S.joy.oy,45,0,7);c.stroke();
+    const jx=S.joy.x-S.joy.ox,jy=S.joy.y-S.joy.oy,d=Math.hypot(jx,jy),k=d>45?45/d:1;c.fillStyle='rgba(236,234,246,.3)';c.beginPath();c.arc(S.joy.ox+jx*k,S.joy.oy+jy*k,16,0,7);c.fill();}
+  // bandeau : vague, main de dés, pouvoirs
+  c.fillStyle='rgba(9,9,13,.82)';K.rr(c,10,8,W-20,44,12);c.fill();
+  c.font=K.police(13,800);c.textAlign='left';c.textBaseline='middle';c.fillStyle=C.tx;c.fillText(t(`Vague ${Math.max(1,S.vague)}`,`Wave ${Math.max(1,S.vague)}`),22,24);
+  c.font=K.police(10,700);c.fillStyle=C.mu;
+  c.fillText([S.nbTirs>1&&`×${S.nbTirs}`,S.perce&&t('perce','pierce'),S.orbites&&`${S.orbites} ${t('sucre','cane')}${S.orbites>1?'s':''}`,S.degats>1&&`${t('dégâts','dmg')} ${S.degats}`].filter(Boolean).join(' · ')||t('Ramasse les dés','Pick up the dice'),22,40);
+  {const sz=20,gp=5,x0=W-22-4*(sz+gp)-sz/2;for(let i=0;i<5;i++){const x=x0+i*(sz+gp),y0=30;
+    if(i<S.main.length)K.de(c,x,y0,sz,S.main[i],{ombre:false});else{c.strokeStyle='rgba(236,234,246,.25)';c.lineWidth=1.2;c.setLineDash([3,3]);K.rr(c,x-sz/2,y0-sz/2,sz,sz,4);c.stroke();c.setLineDash([]);}}}
+  if(S.annonce){const a=S.annonce,k=Math.min(1,a.t*4)*(a.t>1.2?Math.max(0,1-(a.t-1.2)/.4):1);c.globalAlpha=k;c.font=K.police(34,900);c.textAlign='center';
+    c.lineWidth=6;c.strokeStyle='rgba(9,9,13,.85)';c.strokeText(a.txt,W/2,H/2-40);c.fillStyle=C.r;c.fillText(a.txt,W/2,H/2-40);c.globalAlpha=1;}
+  if(S.tps<5){c.font=K.police(14,700);c.textAlign='center';c.fillStyle=C.tx;c.fillText(t('Pose le doigt et glisse pour déplacer le Père Noël','Put your finger down and slide to move Santa'),W/2,H-26);}
+}
+
+K.jeu({id:'20-lutins-zombies',case:20,W,H,
+  titre:['La nuit des lutins zombies','Night of the Zombie Elves'],
+  accroche:['Les lutins sont devenus zombies. Le Père Noël doit tenir la place du village.','The elves have turned into zombies. Santa must hold the village square.'],
+  regles:[
+    ['Pose le doigt et glisse : le Père Noël marche. Il lance ses cadeaux tout seul sur le lutin le plus proche','Put your finger down and slide: Santa walks. He throws gifts on his own at the nearest elf'],
+    ['Les lutins arrivent par vagues. Chaque contact coûte un cœur sur cinq','The elves come in waves. Each touch costs one heart out of five'],
+    ['Ramasse les dés qu\'ils lâchent : cinq font une figure du Yams, qui donne un pouvoir (tir plus rapide, plus de cadeaux, sucre d\'orge, onde de choc). Yams : tout explose et tes cœurs reviennent','Pick up the dice they drop: five make a Yams combo, which grants a power (faster throws, more gifts, candy cane, shockwave). Yams: everything blows up and your hearts come back']],
+  bouton:['Tenir la place','Hold the square'],
+  stats:[['score',['Score','Score'],0],['vie',['Cœurs','Hearts'],VIE]],
+  demarrer,maj,dessiner,bas,glisse,haut,touche,zone:'wrap',
+  relache(){if(S)S.joy=null;for(const k in fl)fl[k]=0;},
+});
+window.__zombies=()=>S;
+})();
+</script>
+</body>
+</html>

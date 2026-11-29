@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Le métro des dés | Mon Yams</title>
+<link rel="stylesheet" href="shared/kit.css?v=2">
+</head>
+<body>
+<script src="shared/pont.js?v=3"></script>
+<script src="shared/kit.js?v=4"></script>
+<script>
+// Le métro des dés : on dessine un réseau de métro dans une ville enneigée qui grandit.
+// Les stations sont des dés (faces 1 à 6) qui apparaissent peu à peu. Les passagers sont des
+// mini-dés : chacun montre la face de la station où il veut aller. On trace les lignes du doigt
+// d'une station à l'autre ; les rames y font des allers-retours, prennent les passagers et les
+// déposent, avec une correspondance au besoin. Chaque semaine, un renfort au choix (ligne, rame,
+// wagons). Une station qui déborde trop longtemps sature le réseau : fin de partie. Chaque
+// passager livré met son dé dans la main ; cinq dés font une figure du Yams.
+(()=>{
+const K=Kit,C=K.C,t=K.t;
+const W=400,H=640,HAUT=58,BAS=H-62,MAXF=8,SEMAINE=40,PLACES_MAX=14,RAMES_LIGNE=4;
+const COUL=['#f05555','#27c47e','#f5c842','#4d9bf0','#9b78f0'];
+let S;
+
+function demarrer(){
+  S={tps:0,score:0,livres:0,stations:[],lignes:[],rames:[],reserve:0,maxLignes:3,capa:6,prochaine:9,nId:0,main:[],meilleure:null,
+     trace:null,choix:null,semaine:1,tSem:SEMAINE,fin:false,alerte:0};
+  // trois stations au départ, bien espacées
+  for(const f of[1,2,3])ajouterStation(f);
+  majStats();
+}
+function majStats(){K.stat('score',Math.floor(S.score));K.stat('livres',S.livres);}
+const typesPresents=()=>[...new Set(S.stations.map(s=>s.f))];
+function ajouterStation(f){
+  for(let k=0;k<80;k++){const x=K.rnd(40,W-40),y=K.rnd(HAUT+40,BAS-30);
+    if(S.stations.every(s=>Math.hypot(s.x-x,s.y-y)>(k<50?78:60))){S.stations.push({id:++S.nId,x,y,f,file:[],sature:0,spawn:K.rnd(2,5),nait:1});return;}}
+}
+
+// ── Réseau ──
+const lignesDe=st=>S.lignes.filter(l=>l.st.includes(st));
+// nombre de correspondances qu'il faut, depuis chaque ligne, pour atteindre une station de la face f
+function distances(f){
+  const d=new Map(),file=[];
+  for(const l of S.lignes)if(l.st.some(s=>s.f===f)){d.set(l,0);file.push(l);}
+  while(file.length){const l=file.shift();for(const s of l.st)for(const l2 of lignesDe(s))if(!d.has(l2)){d.set(l2,d.get(l)+1);file.push(l2);}}
+  return d;
+}
+function plan(p,st,l){
+  // le passager monte si cette ligne est sur un plus court chemin vers sa face ; il descend
+  // à la prochaine correspondance utile (via), ou à destination
+  const d=distances(p.f),dl=d.get(l);if(dl==null)return null;
+  const mini=Math.min(...lignesDe(st).map(x=>d.get(x)??99));if(dl>mini)return null;
+  if(dl===0)return l.st.some(s=>s!==st&&s.f===p.f)?{via:null}:null;
+  const via=l.st.find(s=>s!==st&&lignesDe(s).some(l2=>l2!==l&&d.get(l2)===dl-1));
+  return via?{via}:null;
+}
+// un passager sans aucun trajet possible depuis sa station
+const bloque=(p,st)=>!lignesDe(st).some(l=>plan(p,st,l));
+function nouvelleRame(l){S.rames.push({l,seg:0,u:0,dir:1,pause:.3,pass:[],ici:l.st[0]});}
+
+// ── Tracé au doigt ──
+function stationSous(x,y){return S.stations.find(s=>Math.hypot(s.x-x,s.y-y)<24);}
+function bas(x,y){
+  if(!S||S.fin)return;
+  if(S.choix){for(const b of S.choix.boutons)if(x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h){prendre(b.id);return;}return;}
+  // palette du bas : toucher une ligne y ajoute une rame, la croix la supprime
+  for(const ch of puces()){if(ch.croix&&Math.hypot(x-ch.cx,y-ch.cy)<15){supprimer(ch.l);return;}
+    if(Math.hypot(x-ch.x,y-ch.y)<18){if(ch.l&&S.reserve>0&&S.rames.filter(x=>x.l===ch.l).length>=RAMES_LIGNE){K.bulle(t('4 rames au plus par ligne','4 trains at most per line'),1000);}
+    else if(ch.l&&S.reserve>0){S.reserve--;nouvelleRame(ch.l);K.son('point');K.bulle(t('Une rame de plus sur cette ligne','One more train on this line'),1000);}
+      else if(ch.l)K.bulle(t('Pas de rame en réserve','No spare train'),1000);return;}}
+  const st=stationSous(x,y);
+  if(!st){
+    // appui sur une ligne entre deux stations : on va la détourner par une nouvelle station
+    let best=null,bd=14;
+    for(const l of S.lignes)for(let i=0;i<l.st.length-1;i++){const a=l.st[i],b=l.st[i+1],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy||1,
+      u=K.clamp(((x-a.x)*dx+(y-a.y)*dy)/l2,0,1),d=Math.hypot(x-(a.x+u*dx),y-(a.y+u*dy));if(d<bd){bd=d;best={l,i};}}
+    if(best){S.trace={inser:true,l:best.l,i:best.i,x,y};K.son('tap');}
+    return;}
+  // une extrémité de ligne : on la prolonge ; sinon, nouvelle ligne si on en a encore
+  const bouts=S.lignes.filter(l=>l.st[0]===st||l.st[l.st.length-1]===st);const l=bouts[0];
+  if(l)S.trace={l,bout:l.st[0]===st&&l.st.length>1?0:1,x,y,ox:x,oy:y,choix:bouts.length>1?bouts:null,st};
+  else if(S.lignes.length<S.maxLignes){const coul=[0,1,2,3,4].find(c=>!S.lignes.some(l=>l.coul===c));S.trace={l:{coul,st:[st],neuve:true},bout:1,x,y};}
+  else K.bulle(t('Plus de ligne libre : prolonge une ligne par un bout','No free line: extend a line from one end'),1500);
+}
+function glisse(x,y){
+  const tr=S&&S.trace;if(!tr)return;tr.x=x;tr.y=y;
+  if(tr.inser){
+    // la ligne passe par la station sous le doigt, insérée entre les deux stations du tronçon
+    const st=stationSous(x,y);if(!st||tr.l.st.includes(st))return;
+    tr.l.st.splice(tr.i+1,0,st);for(const r of S.rames)if(r.l===tr.l&&r.seg>tr.i)r.seg++;
+    K.bip(760,.06,'triangle',.06);S.trace=null;return;}
+  // plusieurs lignes finissent ici : on prolonge celle qui part le plus dans le sens du geste
+  if(tr.choix&&Math.hypot(x-tr.ox,y-tr.oy)>16){const gx=x-tr.ox,gy=y-tr.oy;let best=null,bv=-9;
+    for(const l of tr.choix){const fin=l.st[l.st.length-1]===tr.st,v=fin?l.st[l.st.length-2]:l.st[1],dx=tr.st.x-v.x,dy=tr.st.y-v.y,n=Math.hypot(dx,dy)||1,sc=(dx*gx+dy*gy)/n/Math.hypot(gx,gy);
+      if(sc>bv){bv=sc;best={l,bout:fin?1:0};}}
+    tr.l=best.l;tr.bout=best.bout;tr.choix=null;}
+  const st=stationSous(x,y);if(!st)return;
+  // revenir sur l'avant-dernière station raccourcit la ligne d'un tronçon
+  const n=tr.l.st.length,avant=tr.bout===1?tr.l.st[n-2]:tr.l.st[1];
+  if(n>2&&st===avant&&!tr.l.neuve){if(tr.bout===1)tr.l.st.pop();else{tr.l.st.shift();for(const r of S.rames)if(r.l===tr.l)r.seg=Math.max(0,r.seg-1);}
+    for(const r of S.rames)if(r.l===tr.l)r.seg=Math.min(r.seg,tr.l.st.length-2);K.bip(320,.06,'triangle',.05);return;}
+  if(tr.l.st.includes(st))return;
+  if(tr.bout===1)tr.l.st.push(st);else{tr.l.st.unshift(st);for(const r of S.rames)if(r.l===tr.l)r.seg++;}
+  K.bip(700+tr.l.st.length*40,.05,'triangle',.06);
+  if(tr.l.neuve&&tr.l.st.length===2){tr.l.neuve=false;S.lignes.push(tr.l);nouvelleRame(tr.l);}
+}
+function haut(){S&&(S.trace=null);}
+function supprimer(l){
+  // les passagers à bord descendent à la station la plus proche de leur rame
+  for(const r of S.rames.filter(r=>r.l===l)){const i=K.clamp(r.seg,0,l.st.length-2),st=r.u<.5?l.st[i]:l.st[i+1];for(const p of r.pass){p.via=null;if(p.f!==st.f)st.file.push(p);}if(S.rames.filter(x=>x.l===l).indexOf(r)>0)S.reserve++;}
+  S.rames=S.rames.filter(r=>r.l!==l);S.lignes=S.lignes.filter(x=>x!==l);K.bip(260,.1,'triangle',.06);
+}
+function puces(){
+  const r=[];const n=S.maxLignes;const x0=W/2-(n-1)*26;
+  for(let i=0;i<n;i++){const l=S.lignes.find(l=>l.coul===i)||null;const x=x0+i*52,y=BAS+30;
+    r.push({x,y,l,coul:i});if(l)r.push({croix:true,cx:x+16,cy:y-14,l});}
+  return r;
+}
+
+// ── Semaines : un renfort au choix ──
+function proposer(){
+  const opts=[];if(placesRames()>S.reserve+2)opts.push('rame');if(S.capa<PLACES_MAX)opts.push('wagon');if(S.maxLignes<5)opts.push('ligne');
+  if(!opts.length){S.score+=300;S.semaine++;S.tSem=SEMAINE;K.bulle(t('Réseau au complet : +300 points','Network complete: +300 points'),1600);return;}
+  // un seul renfort possible : un seul bouton, jamais une option impossible
+  const two=opts.sort(()=>Math.random()-.5).slice(0,2);
+  S.choix={boutons:two.map((id,i)=>({id,x:two.length===1?125:40+i*170,y:H/2-40,w:150,h:90}))};K.son('bonus');
+}
+// combien de rames on peut encore poser : 4 par ligne, lignes encore à tracer comprises
+function placesRames(){return S.maxLignes*RAMES_LIGNE-S.rames.length;}
+function prendre(id){
+  // une rame est offerte chaque semaine, en plus du renfort choisi ; si elle ne peut pas être posée, elle devient 2 places
+  if(placesRames()>S.reserve)S.reserve++;else S.capa=Math.min(PLACES_MAX,S.capa+2);
+  if(id==='rame')S.reserve+=Math.min(2,Math.max(0,placesRames()-S.reserve));else if(id==='wagon')S.capa=Math.min(PLACES_MAX,S.capa+2);else S.maxLignes++;
+  S.choix=null;S.semaine++;S.tSem=SEMAINE;
+  K.bulle(id==='rame'?t('2 rames en réserve : touche une ligne en bas','2 spare trains: tap a line below'):id==='wagon'?t('+2 places, et une rame en réserve','+2 seats, and a spare train'):t('Une ligne, et une rame en réserve','One line, and a spare train'),2000);
+}
+
+function livrer(p,st,dansMain){
+  S.livres++;S.score+=p.corresp?10:20;
+  S.sansRouge=(S.sansRouge||0)+1;if(S.sansRouge%25===0){const ok=placesRames()>S.reserve;if(ok)S.reserve++;else S.score+=200;K.bulle(ok?t('Réseau fluide : une rame offerte','Smooth network: a free train'):t('Réseau fluide : +200 points','Smooth network: +200 points'),1800);K.son('bonus');}if(!dansMain)return;S.main.push(p.f);
+  if(S.main.length>=5){const m=K.main(S.main),pts=m.pts*2;S.score+=pts;if(!S.meilleure||m.pts>S.meilleure.pts)S.meilleure=m;
+    K.texte(W/2,HAUT+30,`${m.nom} +${pts}`,m.id==='yams'?C.y:C.tx,24);K.son(m.id==='yams'?'yams':'bonus');
+    S.main=[];}
+}
+
+function maj(dt){
+  if(S.choix||S.fin)return;
+  S.tps+=dt;S.alerte=0;
+  const lv=Math.min(1,S.tps/240);
+  // nouvelles stations, nouvelles faces au fil du temps
+  S.prochaine-=dt;if(S.prochaine<=0&&S.stations.length<22){
+    const types=S.tps>110?6:S.tps>70?5:S.tps>35?4:3;const f=K.ent(1,types);ajouterStation(f);S.prochaine=K.lerp(12,7,lv);}
+  S.tSem-=dt;if(S.tSem<=0)return proposer();
+  // passagers
+  const types=typesPresents();
+  for(const st of S.stations){st.nait=Math.max(0,st.nait-dt*2);
+    st.spawn-=dt;if(st.spawn<=0){const autres=types.filter(f=>f!==st.f);if(autres.length)st.file.push({f:autres[K.ent(0,autres.length-1)],via:null});
+      // après 4 min, la ville se remplit de plus en plus vite
+      st.spawn=K.rnd(5,9)/(1+S.tps/360+Math.pow(Math.max(0,S.tps-240)/240,2));}
+    if(st.file.length>MAXF){S.sansRouge=0;st.sature+=dt/14;S.alerte=Math.max(S.alerte,st.sature);
+      if(st.sature>=1){S.fin=true;S.satur=st;K.son('aie');K.secoue(12);setTimeout(fin,1200);return;}}
+    else st.sature=Math.max(0,st.sature-dt/20);}
+  // rames : allers-retours, arrêt à chaque station
+  for(const r of S.rames){const l=r.l;if(l.st.length<2)continue;
+    if(r.pause>0){r.pause-=dt;continue;}
+    r.seg=K.clamp(r.seg,0,l.st.length-2);
+    const a=l.st[r.seg],b=l.st[r.seg+1],d=Math.hypot(b.x-a.x,b.y-a.y)||1;
+    r.u+=r.dir*68*dt/d;r.ici=null;
+    if(r.u>=1||r.u<=0){
+      const st=r.u>=1?b:a;r.u=K.clamp(r.u,0,1);r.ici=st;arret(r,st);
+      if(r.u>=1){if(r.seg+1>=l.st.length-1)r.dir=-1;else{r.seg++;r.u=0;}}
+      else{if(r.seg<=0)r.dir=1;else{r.seg--;r.u=1;}}
+      r.pause=.35;}}
+  majStats();
+}
+function arret(r,st){
+  // descente : arrivés, ou correspondance
+  // un seul dé par arrêt va dans la main : sinon une rame pleine donnait un yams à coup sûr
+  let premier=true;
+  for(let i=r.pass.length-1;i>=0;i--){const p=r.pass[i];
+    if(p.f===st.f){r.pass.splice(i,1);livrer(p,st,premier);premier=false;K.bip(880,.04,'sine',.04);}
+    else if(p.via===st){r.pass.splice(i,1);p.via=null;p.corresp=true;st.file.push(p);}}
+  // montée
+  for(let i=0;i<st.file.length&&r.pass.length<S.capa;){const p=st.file[i],pl=plan(p,st,r.l);
+    if(pl){st.file.splice(i,1);p.via=pl.via;r.pass.push(p);}else i++;}
+}
+function fin(){
+  K.fin({score:Math.floor(S.score),titre:['Réseau saturé','Network overloaded'],details:[
+    [S.livres,['Passagers livrés','Passengers delivered']],[S.stations.length,['Stations','Stations']],
+    [S.semaine,['Semaines','Weeks']],[S.meilleure?`${S.meilleure.nom} ${S.meilleure.pts*2}`:'·',['Meilleure main','Best hand']]]});
+}
+
+// ── Dessin ──
+function station(c,st){
+  const k=st.nait,s=26*(1+k*.4);
+  if(st.sature>0){c.strokeStyle=C.r;c.lineWidth=4;c.beginPath();c.arc(st.x,st.y,22,-Math.PI/2,-Math.PI/2+Math.PI*2*st.sature);c.stroke();}
+  K.de(c,st.x,st.y,s,st.f,{bord:'#1c1a24'});
+  // file d'attente : mini-dés à droite de la station
+  const n=st.file.length,gauche=st.x>320,sens=gauche?-1:1;
+  for(let i=0;i<Math.min(n,8);i++){const col=i%4,ln=Math.floor(i/4),x=st.x+sens*(21+col*13),y=st.y-12+ln*13;
+    K.de(c,x,y,11,st.file[i].f,{ombre:false,fond:i>=MAXF?'#ffb4a8':C.de});
+    // contour rouge : aucun trajet possible pour ce passager, il faut relier sa face
+    if(bloque(st.file[i],st)){c.strokeStyle=C.r;c.lineWidth=1.6;K.rr(c,x-6.5,y-6.5,13,13,3);c.stroke();}}
+  if(n>8){c.font=K.police(11,900);c.textAlign=gauche?'right':'left';c.fillStyle=C.r;c.fillText('+'+(n-8),st.x+sens*21,st.y+19);}
+}
+function dessiner(c,dt){
+  c.fillStyle='#161c30';c.fillRect(0,0,W,H);
+  // la ville sous la neige : un quadrillage de rues très discret
+  c.strokeStyle='rgba(233,238,247,.04)';c.lineWidth=10;for(let x=30;x<W;x+=70){c.beginPath();c.moveTo(x,HAUT);c.lineTo(x+20,BAS);c.stroke();}
+  for(let y=HAUT+40;y<BAS;y+=80){c.beginPath();c.moveTo(0,y);c.lineTo(W,y+14);c.stroke();}
+  K.neige(c,W,H,dt,25);
+  if(!S){for(const[x,y,f]of[[110,250,1],[290,330,2],[170,450,3]])K.de(c,x,y,26,f,{});c.strokeStyle=COUL[0];c.lineWidth=7;c.lineCap='round';c.beginPath();c.moveTo(110,250);c.lineTo(290,330);c.lineTo(170,450);c.stroke();
+    for(const[x,y,f]of[[110,250,1],[290,330,2],[170,450,3]])K.de(c,x,y,26,f,{});return;}
+  // lignes
+  c.lineCap='round';c.lineJoin='round';
+  const toutes=[...S.lignes];if(S.trace&&S.trace.l.neuve)toutes.push(S.trace.l);
+  for(const l of toutes){c.strokeStyle=COUL[l.coul];c.lineWidth=7;c.beginPath();l.st.forEach((s,i)=>i?c.lineTo(s.x,s.y):c.moveTo(s.x,s.y));c.stroke();}
+  if(S.trace&&S.trace.inser){const tr=S.trace,a=tr.l.st[tr.i],b=tr.l.st[tr.i+1];c.strokeStyle=COUL[tr.l.coul];c.globalAlpha=.5;c.lineWidth=7;c.setLineDash([8,8]);
+    c.beginPath();c.moveTo(a.x,a.y);c.lineTo(tr.x,tr.y);c.lineTo(b.x,b.y);c.stroke();c.setLineDash([]);c.globalAlpha=1;}
+  else if(S.trace){const tr=S.trace,e=tr.bout===1?tr.l.st[tr.l.st.length-1]:tr.l.st[0];c.strokeStyle=COUL[tr.l.coul];c.globalAlpha=.5;c.lineWidth=7;c.setLineDash([8,8]);
+    c.beginPath();c.moveTo(e.x,e.y);c.lineTo(tr.x,tr.y);c.stroke();c.setLineDash([]);c.globalAlpha=1;}
+  // rames
+  for(const r of S.rames){const l=r.l;if(l.st.length<2)continue;const i=K.clamp(r.seg,0,l.st.length-2),a=l.st[i],b=l.st[i+1];
+    const x=a.x+(b.x-a.x)*r.u,y=a.y+(b.y-a.y)*r.u,ang=Math.atan2(b.y-a.y,b.x-a.x);
+    c.save();c.translate(x,y);c.rotate(ang);c.fillStyle=COUL[l.coul];K.rr(c,-14,-7,28,14,4);c.fill();c.strokeStyle='#0d1020';c.lineWidth=1.5;c.stroke();
+    for(let k=0;k<Math.min(r.pass.length,8);k++){c.fillStyle='#fff';c.fillRect(-11+(k%4)*6,-5+Math.floor(k/4)*6,4,4);}c.restore();}
+  for(const st of S.stations)station(c,st);
+  if(S.satur){c.strokeStyle=C.r;c.lineWidth=5;c.beginPath();c.arc(S.satur.x,S.satur.y,30+Math.sin(K.tFrame/80)*4,0,7);c.stroke();}
+  // bandeau : semaine, main
+  c.fillStyle='rgba(9,9,13,.85)';K.rr(c,10,8,W-20,42,12);c.fill();
+  c.font=K.police(12,800);c.textAlign='left';c.textBaseline='middle';c.fillStyle=C.tx;c.fillText(t(`Semaine ${S.semaine}`,`Week ${S.semaine}`),22,22);
+  c.fillStyle='#1e1e28';K.rr(c,22,34,80,5,2);c.fill();c.fillStyle=C.t;K.rr(c,22,34,80*(1-S.tSem/SEMAINE),5,2);c.fill();
+  {const sz=20,gp=5,x0=W-22-4*(sz+gp)-sz/2;for(let i=0;i<5;i++){const x=x0+i*(sz+gp),y0=29;
+    if(i<S.main.length)K.de(c,x,y0,sz,S.main[i],{ombre:false});else{c.strokeStyle='rgba(236,234,246,.25)';c.lineWidth=1.2;c.setLineDash([3,3]);K.rr(c,x-sz/2,y0-sz/2,sz,sz,4);c.stroke();c.setLineDash([]);}}}
+  // palette du bas
+  c.fillStyle='rgba(9,9,13,.85)';K.rr(c,10,BAS+8,W-20,46,12);c.fill();
+  for(const ch of puces()){if(ch.croix){c.fillStyle='#2a2a36';c.beginPath();c.arc(ch.cx,ch.cy,8,0,7);c.fill();c.strokeStyle=C.mu;c.lineWidth=1.6;c.beginPath();c.moveTo(ch.cx-3,ch.cy-3);c.lineTo(ch.cx+3,ch.cy+3);c.moveTo(ch.cx+3,ch.cy-3);c.lineTo(ch.cx-3,ch.cy+3);c.stroke();continue;}
+    c.fillStyle=ch.l?COUL[ch.coul]:'transparent';c.strokeStyle=COUL[ch.coul];c.lineWidth=3;c.beginPath();c.arc(ch.x,ch.y,13,0,7);ch.l?c.fill():c.stroke();
+    if(ch.l){const n=S.rames.filter(r=>r.l===ch.l).length;c.font=K.police(11,900);c.textAlign='center';c.fillStyle='#0d1020';c.fillText(n,ch.x,ch.y+1);}}
+  c.font=K.police(11,700);c.textAlign='left';c.fillStyle=C.mu;c.fillText(t(`Rames en réserve : ${S.reserve}`,`Spare trains: ${S.reserve}`),20,BAS+54);
+  c.textAlign='right';c.fillText(t(`Wagons : ${S.capa}`,`Seats: ${S.capa}`),W-20,BAS+54);
+  if(S.tps<8&&!S.lignes.length){c.font=K.police(14,700);c.textAlign='center';c.fillStyle=C.tx;c.fillText(t('Glisse le doigt d\'une station à l\'autre','Slide your finger from one station to another'),W/2,HAUT+20);}
+  // choix de la semaine
+  if(S.choix){c.fillStyle='rgba(9,9,13,.7)';c.fillRect(0,0,W,H);c.font=K.police(18,900);c.textAlign='center';c.fillStyle=C.tx;c.fillText(t(`Nouvelle semaine : choisis un renfort`,`New week: pick a reinforcement`),W/2,H/2-70);
+    for(const b of S.choix.boutons){c.fillStyle='#1e2238';K.rr(c,b.x,b.y,b.w,b.h,14);c.fill();c.strokeStyle=C.t;c.lineWidth=2;c.stroke();
+      const lib={rame:[t('Deux rames','Two trains'),t('à poser sur tes lignes','to put on your lines')],wagon:[t('Des wagons','More seats'),t('+2 places par rame','+2 seats per train')],ligne:[t('Une ligne','A line'),t('une couleur de plus','one more colour')]}[b.id];
+      c.font=K.police(17,900);c.fillStyle=C.y;c.fillText(lib[0],b.x+b.w/2,b.y+36);c.font=K.police(11,700);c.fillStyle=C.mu;c.fillText(lib[1],b.x+b.w/2,b.y+60);}}
+}
+
+K.jeu({id:'04-metro-des-des',case:4,W,H,
+  titre:['Le métro des dés','Dice Metro'],
+  accroche:['Une ville enneigée qui grandit, des stations en forme de dés, et un métro à construire.','A snowy town that keeps growing, dice-shaped stations, and a metro to build.'],
+  regles:[
+    ['Glisse le doigt d\'une station à l\'autre pour tracer une ligne. Pars d\'un bout de ligne pour la prolonger, ou appuie sur une ligne entre deux stations et glisse vers une autre station pour l\'y faire passer','Slide your finger from one station to another to draw a line. Start from a line\'s end to extend it, or press a line between two stations and slide to another station to route it through there'],
+    ['Les passagers sont des mini-dés : chacun veut aller à une station de sa face. Les rames les emmènent, avec une correspondance si besoin','Passengers are mini dice: each wants to reach a station showing its face. Trains carry them, changing lines if needed'],
+    ['Plus de 8 passagers en attente : la station se remplit de rouge. Pleine, le réseau sature et la partie s\'arrête','More than 8 waiting passengers: the station fills with red. When full, the network overloads and the game ends'],
+    ['Chaque semaine : une rame offerte et un renfort au choix. Touche une ligne en bas pour lui ajouter une rame, la croix pour la supprimer. Un passager livré sans correspondance rapporte double, et chaque dé livré va dans ta main de Yams','Each week: a free train plus a reinforcement of your choice. Tap a line below to add a train, the cross to remove it. A passenger delivered without changing lines scores double, and each delivered die goes into your Yams hand']],
+  bouton:['Ouvrir le métro','Open the metro'],
+  stats:[['score',['Score','Score'],0],['livres',['Passagers','Riders'],0]],
+  demarrer,maj,dessiner,bas,glisse,haut,
+  relache(){if(S)S.trace=null;},
+});
+window.__metro=()=>S;window.__plan=(p,st,l)=>plan(p,st,l);
+})();
+</script>
+</body>
+</html>

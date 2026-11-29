@@ -27,7 +27,6 @@ const EN_TXT={
   tab_daily:'Daily',
   noel_badge:'Xmas',
   prenom_sous:'Your name shows on the leaderboards. You can change it at the top left of the home screen.',
-  prenom_sans:'Play without a name',
   daily_tag:'Feeling lucky today?',
   daily_sub:"Play today's dice! One game a day, same dice for everyone: only your choices make the difference.",
   streak:'day streak',

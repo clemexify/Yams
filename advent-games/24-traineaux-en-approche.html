@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Traîneaux en approche | Mon Yams</title>
+<link rel="stylesheet" href="shared/kit.css?v=2">
+</head>
+<body>
+<script src="shared/pont.js?v=3"></script>
+<script src="shared/kit.js?v=4"></script>
+<script>
+// Traîneaux en approche : la tour de contrôle du Père Noël.
+// Les traîneaux arrivent par les bords du ciel. On trace du doigt la trajectoire de chacun,
+// depuis le traîneau jusqu'à la piste de sa couleur : il s'y pose et file jusqu'à la maison
+// de l'enfant. Sans trajectoire, il vole tout droit et fait demi-tour au bord. Deux traîneaux
+// qui se touchent : la tournée s'arrête. Chaque traîneau livre un dé ; cinq dés font une main
+// du Yams (vingt fois ses points). Carré ou yams : poudre magique, le ciel ralentit 6 s.
+(()=>{
+const K=Kit,C=K.C,t=K.t;
+const W=400,H=640,HAUT=56;
+// trois maisons, chacune au bout de sa piste ; l'entrée de piste est le cercle où viser
+const COULEURS=[{id:'r',c:'#f05555',nom:['rouge','red']},{id:'v',c:'#27c47e',nom:['verte','green']},{id:'o',c:'#f5c842',nom:['dorée','gold']}];
+const PISTES=[
+  {coul:0,ex:70,ey:455,fx:176,fy:545,mx:205,my:568},   // rouge, en bas à gauche
+  {coul:1,ex:322,ey:250,fx:322,fy:372,mx:322,my:404},  // verte, à droite
+  {coul:2,ex:72,ey:170,fx:196,fy:170,mx:228,my:170},   // dorée, en haut à gauche
+].map(p=>({...p,a:Math.atan2(p.fy-p.ey,p.fx-p.ex)}));
+const ENTREE=24,CHOC=17,ALERTE=80;
+let S;
+
+function demarrer(){
+  S={tps:0,score:0,poses:0,traineaux:[],prochain:1,main:[],meilleure:null,trace:null,magie:0,crash:null,avis:[],n:0};
+  majStats();
+}
+function majStats(){K.stat('score',Math.floor(S.score));K.stat('poses',S.poses);}
+
+// ── Arrivée d'un traîneau : annoncée par une flèche au bord, 1,6 s avant ──
+function annoncer(){
+  const lv=Math.min(1,S.tps/150);let bord,x,y,a,essai=0;
+  // jamais à moins de 70 px d'un traîneau en vol
+  do{bord=K.ent(0,3);
+  if(bord===0){x=K.rnd(40,W-40);y=HAUT-14;a=K.rnd(.35,2.8);}
+  else if(bord===1){x=W+14;y=K.rnd(HAUT+40,H-60);a=Math.PI+K.rnd(-.9,.9);}
+  else if(bord===2){x=K.rnd(40,W-40);y=H+14;a=-K.rnd(.35,2.8);}
+  else{x=-14;y=K.rnd(HAUT+40,H-60);a=K.rnd(-.9,.9);}
+  // toujours orienté vers le centre du ciel, à 0,6 rad près
+  a=Math.atan2(H/2-y,W/2-x)+K.rnd(-.6,.6);
+  }while(S.traineaux.some(t2=>!t2.pose&&Math.hypot(t2.x-x,t2.y-y)<70)&&++essai<10);
+  const type=Math.random()<.2+lv*.15?'renne':Math.random()<.25?'grand':'traineau';
+  const lv2=Math.min(2.2,S.tps/150),v={renne:62,traineau:44,grand:30}[type]*(1+Math.min(1,lv2)*.35+Math.max(0,lv2-1)*.3);
+  // au début, jamais deux fois la même couleur de suite : deux traîneaux vers la même piste piègent le débutant
+  let coul=K.ent(0,2);if(S.tps<30&&coul===S.derCoul)coul=(coul+K.ent(1,2))%3;S.derCoul=coul;
+  S.avis.push({x:K.clamp(x,8,W-8),y:K.clamp(y,HAUT+8,H-8),a,v,type,coul,f:K.ent(1,6),t:1.6,sx:x,sy:y});
+}
+function faireEntrer(av){
+  S.traineaux.push({id:++S.n,x:av.sx,y:av.sy,a:av.a,v:av.v,type:av.type,coul:av.coul,f:av.f,chemin:[],piste:null,pose:null,dedans:false,neuf:0});
+}
+
+// ── Tracé au doigt ──
+function bas(x,y){
+  if(!S||S.crash)return;
+  let best=null,bd=34;
+  for(const tr of S.traineaux){if(tr.pose)continue;const d=Math.hypot(tr.x-x,tr.y-y);if(d<bd){bd=d;best=tr;}}
+  if(!best)return;
+  S.trace={tr:best,pts:[[best.x,best.y]]};best.chemin=[];best.piste=null;K.son('tap');
+}
+function glisse(x,y){
+  const tc=S&&S.trace;if(!tc)return;
+  const l=tc.pts[tc.pts.length-1];if(Math.hypot(x-l[0],y-l[1])<7)return;
+  const np=[K.clamp(x,6,W-6),K.clamp(y,HAUT+6,H-6)];tc.pts.push(np);tc.tr.chemin.push(np);
+  // le tracé s'arrête dès qu'il entre dans la piste de la bonne couleur
+  const p=pisteVisee(x,y,tc.tr);
+  if(p){tc.tr.piste=p;tc.tr.chemin.push([p.ex,p.ey]);finTrace();K.bip(980,.07,'triangle',.07);return;}
+}
+function haut(){finTrace();}
+// le chemin se construit point par point pendant le tracé : on ne le réécrit jamais
+function finTrace(){if(S)S.trace=null;}
+function pisteVisee(x,y,tr){for(const p of PISTES)if(p.coul===tr.coul&&Math.hypot(x-p.ex,y-p.ey)<ENTREE)return p;return null;}
+
+function livrer(tr){
+  S.poses++;const p=50+Math.round(S.tps/2);S.score+=p;
+  const m=PISTES.find(q=>q.coul===tr.coul);K.texte(m.mx,m.my-34,'+'+p,C.tx,16);K.eclats(m.mx,m.my,[COULEURS[tr.coul].c,C.y,'#fff'],14,150);K.son('point');
+  S.main.push(tr.f);
+  if(S.main.length>=5){const h=K.main(S.main),pts=h.pts*20;S.score+=pts;if(!S.meilleure||h.pts>S.meilleure.pts)S.meilleure=h;
+    K.texte(W/2,110,`${h.nom} +${pts}`,h.id==='yams'?C.y:C.tx,26);K.son(h.id==='yams'?'yams':'bonus');
+    if(['yams','carre','full','suite'].includes(h.id)){S.magie=6;K.bulle(t('Poudre magique : le ciel ralentit','Magic dust: the sky slows down'),1600);}
+    S.main=[];}
+  majStats();
+}
+
+function maj(dt){
+  S.tps+=dt;
+  if(S.crash){S.crash.t+=dt;if(S.crash.t>1.3&&!S.crash.fin){S.crash.fin=true;fin();}return;}
+  S.magie=Math.max(0,S.magie-dt);const lent=S.magie>0?.45:1;
+  // la cadence grimpe encore après 2 min 30
+  const lv=Math.min(3,S.tps/150),inter=lv<=1?K.lerp(5.5,2.3,lv):Math.max(.9,K.lerp(2.3,1.3,(lv-1)/1.2));
+  // annonces puis entrées
+  S.prochain-=dt;if(S.prochain<=0){annoncer();S.prochain=inter*K.rnd(.8,1.2)*(S.traineaux.length>9?1.5:1);}
+  for(let i=S.avis.length-1;i>=0;i--){S.avis[i].t-=dt;if(S.avis[i].t<=0){faireEntrer(S.avis[i]);S.avis.splice(i,1);}}
+  for(let i=S.traineaux.length-1;i>=0;i--){
+    const tr=S.traineaux[i];
+    // posé : il roule sur la piste jusqu'à la maison
+    tr.neuf=Math.max(0,(tr.neuf||0)-dt);
+    if(tr.pose){const p=tr.pose;p.u+=dt*.75;const pi=p.piste;
+      const seg=p.u<1?[pi.ex+(pi.fx-pi.ex)*p.u,pi.ey+(pi.fy-pi.ey)*p.u]:[pi.fx+(pi.mx-pi.fx)*(p.u-1),pi.fy+(pi.my-pi.fy)*(p.u-1)];
+      tr.x=seg[0];tr.y=seg[1];tr.a=p.u<1?pi.a:Math.atan2(pi.my-pi.fy,pi.mx-pi.fx);
+      if(p.u>=2){S.traineaux.splice(i,1);livrer(tr);}continue;}
+    let pas=tr.v*lent*dt;
+    // suit son tracé, point par point
+    while(pas>0&&tr.chemin.length){const c=tr.chemin[0],dx=c[0]-tr.x,dy=c[1]-tr.y,d=Math.hypot(dx,dy);
+      if(d<=pas){tr.x=c[0];tr.y=c[1];pas-=d;tr.chemin.shift();if(d>.5)tr.a=Math.atan2(dy,dx);}
+      else{tr.a=Math.atan2(dy,dx);tr.x+=dx/d*pas;tr.y+=dy/d*pas;pas=0;}}
+    if(pas>0){tr.x+=Math.cos(tr.a)*pas;tr.y+=Math.sin(tr.a)*pas;}
+    // arrivé au bout d'un tracé qui mène à sa piste : il se pose
+    if(tr.piste&&!tr.chemin.length&&Math.hypot(tr.x-tr.piste.ex,tr.y-tr.piste.ey)<4){tr.pose={piste:tr.piste,u:0};K.bip(660,.12,'sine',.07);continue;}
+    // passe sur la bonne piste sans tracé : il se pose aussi s'il arrive dans l'axe
+    if(!tr.chemin.length&&!tr.piste){const p=pisteVisee(tr.x,tr.y,tr);
+      if(p){let d=tr.a-p.a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;if(Math.abs(d)<.6){tr.pose={piste:p,u:0};K.bip(660,.12,'sine',.07);continue;}}}
+    // une fois entré dans le ciel, il fait demi-tour aux bords
+    const dedans=tr.x>10&&tr.x<W-10&&tr.y>HAUT+10&&tr.y<H-10;
+    // intouchable pendant sa première seconde dans le ciel (et non dès sa création, hors de l'écran)
+    if(dedans&&!tr.dedans){tr.dedans=true;tr.neuf=1;}
+    // un traîneau qui sort sans jamais être entré est retiré
+    if(!tr.dedans&&(tr.x<-40||tr.x>W+40||tr.y<HAUT-40||tr.y>H+40)){S.traineaux.splice(i,1);continue;}
+    if(tr.dedans&&!tr.chemin.length){
+      if(tr.x<10||tr.x>W-10){tr.a=Math.PI-tr.a;tr.x=K.clamp(tr.x,10,W-10);}
+      if(tr.y<HAUT+22||tr.y>H-10){tr.a=-tr.a;tr.y=K.clamp(tr.y,HAUT+22,H-10);}}
+  }
+  // chocs et alertes, entre traîneaux en vol
+  const vol=S.traineaux.filter(x=>!x.pose);
+  for(const x of vol)x.alerte=false;
+  for(let a=0;a<vol.length;a++)for(let b=a+1;b<vol.length;b++){
+    const A=vol[a],B=vol[b],d=Math.hypot(A.x-B.x,A.y-B.y);
+    if(d<ALERTE){A.alerte=B.alerte=true;}
+    if(d<CHOC&&A.dedans&&B.dedans&&!A.neuf&&!B.neuf){S.crash={x:(A.x+B.x)/2,y:(A.y+B.y)/2,t:0};K.son('aie');K.secoue(14);
+      K.eclats(S.crash.x,S.crash.y,[C.r,C.y,C.g,'#fff',COULEURS[A.coul].c,COULEURS[B.coul].c],40,260);return;}}
+  if(vol.some(x=>x.alerte)&&Math.floor(S.tps*3)!==Math.floor((S.tps-dt)*3))K.bip(1500,.04,'square',.03);
+  majStats();
+}
+function fin(){
+  K.fin({score:Math.floor(S.score),titre:['Collision dans le ciel','Mid-air collision'],details:[
+    [S.poses,['Traîneaux posés','Sleighs landed']],[S.meilleure?`${S.meilleure.nom} ${S.meilleure.pts*20}`:'·',['Meilleure main','Best hand']],
+    [Math.floor(S.tps)+' s',['Tournée','Shift']],[S.main.length+'/5',['Main en cours','Hand in progress']]]});
+}
+
+// ── Dessin ──
+let decor=null;
+function faireDecor(){
+  decor={sapins:[],flocons:[]};
+  const r=(a,b)=>a+Math.random()*(b-a);
+  for(let k=0;k<26;k++){const x=r(10,W-10),y=r(HAUT+10,H-10);
+    if(PISTES.some(p=>{const dx=p.fx-p.ex,dy=p.fy-p.ey,l2=dx*dx+dy*dy,u=K.clamp(((x-p.ex)*dx+(y-p.ey)*dy)/l2,0,1);return Math.hypot(x-(p.ex+u*dx),y-(p.ey+u*dy))<40||Math.hypot(x-p.mx,y-p.my)<40;}))continue;
+    decor.sapins.push({x,y,s:r(.6,1.1)});}
+}
+function sapin(c,x,y,s){
+  c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.arc(x+3*s,y+4*s,11*s,0,7);c.fill();
+  for(const[r,col]of[[11,'#14523a'],[7,'#1b6a4b']]){c.fillStyle=col;c.beginPath();for(let k=0;k<8;k++){const a=k/8*Math.PI*2,rr=(k%2?r*.7:r)*s;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr);}c.closePath();c.fill();}
+  c.fillStyle=C.neige;c.globalAlpha=.7;c.beginPath();c.arc(x-3*s,y-3*s,2.4*s,0,7);c.fill();c.globalAlpha=1;
+}
+function piste(c,p,on){
+  const col=COULEURS[p.coul].c,l=Math.hypot(p.fx-p.ex,p.fy-p.ey);
+  c.save();c.translate(p.ex,p.ey);c.rotate(p.a);
+  c.fillStyle='#323c62';K.rr(c,-6,-15,l+12,30,6);c.fill();c.strokeStyle=col;c.globalAlpha=.35;c.lineWidth=1.5;c.stroke();c.globalAlpha=1;
+  c.strokeStyle='rgba(236,234,246,.18)';c.setLineDash([8,8]);c.lineWidth=1.5;c.beginPath();c.moveTo(4,0);c.lineTo(l,0);c.stroke();c.setLineDash([]);
+  // feux de bord qui défilent vers la maison
+  for(let k=0;k<=l;k+=16){const on2=Math.floor(K.tFrame/120-k/16)%4===0;c.fillStyle=on2?col:'rgba(236,234,246,.25)';
+    c.beginPath();c.arc(k,-12,2,0,7);c.arc(k,12,2,0,7);c.fill();}
+  // chevrons d'entrée
+  c.strokeStyle=col;c.globalAlpha=.8;c.lineWidth=2.5;for(let k=0;k<3;k++){c.beginPath();c.moveTo(8+k*10,-6);c.lineTo(14+k*10,0);c.lineTo(8+k*10,6);c.stroke();}
+  c.globalAlpha=1;c.restore();
+  // cercle d'entrée, qui pulse quand on trace un traîneau de cette couleur
+  const k=on?.5+.5*Math.sin(K.tFrame/120):0;
+  c.strokeStyle=col;c.lineWidth=on?3:2;c.globalAlpha=on?.6+.4*k:.45;c.setLineDash([5,4]);c.beginPath();c.arc(p.ex,p.ey,ENTREE,0,7);c.stroke();c.setLineDash([]);c.globalAlpha=1;
+}
+function maison(c,p){
+  const col=COULEURS[p.coul].c;c.save();c.translate(p.mx,p.my);
+  c.fillStyle='rgba(0,0,0,.3)';c.fillRect(-15,-11,34,28);
+  c.fillStyle='#4a3b3b';c.fillRect(-17,-13,34,28);
+  c.fillStyle=col;c.beginPath();c.moveTo(-21,-11);c.lineTo(0,-27);c.lineTo(21,-11);c.closePath();c.fill();
+  c.fillStyle=C.neige;c.beginPath();c.moveTo(-21,-11);c.lineTo(0,-27);c.lineTo(21,-11);c.lineTo(15,-11);c.lineTo(0,-22);c.lineTo(-15,-11);c.closePath();c.fill();
+  c.fillStyle='#ffd66b';c.fillRect(-11,-5,8,8);c.fillRect(3,-5,8,8);c.fillStyle='#2a2230';c.fillRect(-3,5,6,10);
+  c.restore();
+}
+function traineau(c,tr){
+  const col=COULEURS[tr.coul].c,taille={grand:1.6,traineau:1.35,renne:1.15}[tr.type];
+  c.save();c.translate(tr.x,tr.y);c.rotate(tr.a);
+  const e=tr.pose?Math.max(.55,1-tr.pose.u*.3):1;c.scale(taille*e,taille*e);
+  if(tr.alerte){c.strokeStyle=`rgba(240,85,85,${.5+.5*Math.sin(K.tFrame/70)})`;c.lineWidth=2.5/taille;c.beginPath();c.arc(0,0,ALERTE/2/taille+6,0,7);c.stroke();}
+  c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.ellipse(-2,6,16,6,0,0,7);c.fill();
+  // halo à la couleur de sa maison, et lueur verte si son dé va avec la main
+  // anneau blanc seulement si ce dé fait naître ou grandir une figure (pas pour une simple somme)
+  const utile=S&&S.main.length>0&&(()=>{const a=K.main(S.main),b=K.main([...S.main,tr.f]);return b.id!=='rien'&&b.pts>(a.id==='rien'?0:a.pts);})();c.strokeStyle=col;c.globalAlpha=.6;c.lineWidth=3;c.beginPath();c.ellipse(4,0,22,11,0,0,7);c.stroke();c.globalAlpha=1;
+  // lueur blanche, en second anneau, jamais d'une couleur de maison
+  if(utile){c.strokeStyle=`rgba(255,255,255,${.55+.35*Math.sin(K.tFrame/120)})`;c.lineWidth=2;c.beginPath();c.ellipse(4,0,27,15,0,0,7);c.stroke();}
+  // rennes devant
+  if(tr.type!=='renne'){c.strokeStyle='#c9a15a';c.lineWidth=1.2;c.beginPath();c.moveTo(6,-3);c.lineTo(16,-3);c.moveTo(6,3);c.lineTo(16,3);c.stroke();}
+  c.fillStyle='#8a5a33';c.beginPath();c.ellipse(19,-3,5,2.6,0,0,7);c.ellipse(19,3,5,2.6,0,0,7);c.fill();
+  c.fillStyle='#e05050';c.beginPath();c.arc(24,-3,1.4,0,7);c.fill();
+  c.strokeStyle='#d8c08a';c.lineWidth=1;c.beginPath();c.moveTo(22,-5);c.lineTo(24,-8);c.moveTo(22,5);c.lineTo(24,8);c.stroke();
+  if(tr.type!=='renne'){
+    // traîneau : patins dorés, caisse à la couleur de sa maison, et le dé en cadeau
+    c.strokeStyle=C.y;c.lineWidth=1.6;c.beginPath();c.moveTo(-12,-7);c.lineTo(6,-7);c.quadraticCurveTo(9,-7,8,-4);c.moveTo(-12,7);c.lineTo(6,7);c.quadraticCurveTo(9,7,8,4);c.stroke();
+    c.fillStyle=col;K.rr(c,-11,-6,15,12,4);c.fill();
+    c.restore();K.de(c,tr.x-Math.cos(tr.a)*3*taille,tr.y-Math.sin(tr.a)*3*taille,10*taille*e,tr.f,{ombre:false});return;}
+  // renne seul : un grelot de couleur au cou
+  c.fillStyle=col;c.beginPath();c.arc(14,0,6,0,7);c.fill();c.restore();
+  K.de(c,tr.x-Math.cos(tr.a)*2*taille,tr.y-Math.sin(tr.a)*2*taille,9*taille*e,tr.f,{ombre:false});
+}
+function dessiner(c,dt){
+  if(!decor)faireDecor();
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#141b33');g.addColorStop(1,'#1f2846');c.fillStyle=g;c.fillRect(0,0,W,H);
+  c.fillStyle='rgba(233,238,247,.04)';for(let y=HAUT;y<H;y+=32)for(let x=(y/32%2)*16;x<W;x+=32){c.beginPath();c.arc(x,y,9,0,7);c.fill();}
+  for(const s of decor.sapins)sapin(c,s.x,s.y,s.s);
+  const trac=S&&S.trace?S.trace.tr.coul:-1;
+  for(const p of PISTES){piste(c,p,trac===p.coul);maison(c,p);}
+  if(!S){K.neige(c,W,H,dt,40);traineau(c,{x:200,y:330,a:-.3,type:'traineau',coul:0,f:6});return;}
+  // tracés
+  for(const tr of S.traineaux){const pts=tr.chemin;if(!pts.length)continue;
+    c.strokeStyle=tr.piste?COULEURS[tr.coul].c:'rgba(236,234,246,.55)';c.lineWidth=2.5;c.setLineDash(tr.piste?[]:[6,5]);
+    c.beginPath();c.moveTo(tr.x,tr.y);for(const q of pts)c.lineTo(q[0],q[1]);c.stroke();c.setLineDash([]);}
+  // annonces au bord
+  for(const av of S.avis){const k=.5+.5*Math.sin(K.tFrame/90);c.save();c.translate(av.x,av.y);c.rotate(av.a);
+    c.globalAlpha=.5+.5*k;c.fillStyle=COULEURS[av.coul].c;c.beginPath();c.moveTo(10,0);c.lineTo(-6,-7);c.lineTo(-6,7);c.closePath();c.fill();c.restore();c.globalAlpha=1;}
+  for(const tr of S.traineaux)traineau(c,tr);
+  if(S.magie>0){c.fillStyle=`rgba(155,120,240,${.08+.04*Math.sin(K.tFrame/150)})`;c.fillRect(0,HAUT,W,H-HAUT);}
+  K.neige(c,W,H,dt,35);
+  if(S.crash){const k=Math.min(1,S.crash.t*3);c.strokeStyle=C.r;c.lineWidth=4;c.globalAlpha=1-k*.6;c.beginPath();c.arc(S.crash.x,S.crash.y,10+k*50,0,7);c.stroke();c.globalAlpha=1;}
+  // bandeau : la main de dés
+  c.fillStyle='rgba(9,9,13,.8)';K.rr(c,10,8,W-20,42,12);c.fill();
+  c.font=K.police(12,700);c.textAlign='left';c.textBaseline='middle';c.fillStyle=C.mu;c.fillText(t('Cadeaux livrés','Gifts delivered'),22,29);
+  {const sz=20,gp=5,x0=W-22-4*(sz+gp)-sz/2;for(let i=0;i<5;i++){const x=x0+i*(sz+gp),y0=29;
+    if(i<S.main.length)K.de(c,x,y0,sz,S.main[i],{ombre:false});else{c.strokeStyle='rgba(236,234,246,.25)';c.lineWidth=1.2;c.setLineDash([3,3]);K.rr(c,x-sz/2,y0-sz/2,sz,sz,4);c.stroke();c.setLineDash([]);}}}
+  if(S.tps<6){c.font=K.police(14,700);c.textAlign='center';c.fillStyle=C.tx;c.fillText(t('Trace la route du traîneau jusqu\'à sa piste','Draw the sleigh\'s route to its runway'),W/2,H-24);}
+}
+
+K.jeu({id:'24-traineaux-en-approche',case:24,W,H,
+  titre:['Traîneaux en approche','Sleighs Inbound'],
+  accroche:['La tour de contrôle du Père Noël : chaque traîneau doit se poser sur la piste de sa maison.','Santa\'s control tower: every sleigh must land on its house\'s runway.'],
+  regles:[
+    ['Pose le doigt sur un traîneau et trace sa route jusqu\'à l\'entrée de la piste de sa couleur : il s\'y pose et file jusqu\'à la maison','Put your finger on a sleigh and draw its route to the entrance of the runway of its colour: it lands and rolls to the house'],
+    ['Sans route, un traîneau vole tout droit et fait demi-tour au bord. Deux traîneaux qui se touchent : la tournée s\'arrête','Without a route, a sleigh flies straight and turns back at the edge. Two sleighs touching: the shift is over'],
+    ['Un cercle rouge clignote quand deux traîneaux se rapprochent. Les rennes seuls vont vite, les grands traîneaux lentement','A red ring flashes when two sleighs get close. Lone reindeer are fast, big sleighs are slow'],
+    ['Chaque traîneau livre son dé : cinq dés font une figure du Yams, qui vaut vingt fois ses points. Full, suite, carré ou yams : poudre magique, tout le ciel ralentit. Les traîneaux dont le dé va avec ta main ont un anneau blanc','Each sleigh delivers its die: five dice make a Yams combo, worth twenty times its points. Full house, straight, four of a kind or yams: magic dust, the whole sky slows down. Sleighs whose die matches your hand get a white ring']],
+  bouton:['Prendre la tour','Take the tower'],
+  stats:[['score',['Score','Score'],0],['poses',['Posés','Landed'],0]],
+  demarrer,maj,dessiner,bas,glisse,haut,
+  relache(){finTrace();},
+});
+window.__tour=()=>S;window.__pistes=PISTES;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>L'awalé du lutin | Mon Yams</title>
+<link rel="stylesheet" href="shared/kit.css?v=2">
+</head>
+<body>
+<script src="shared/pont.js?v=3"></script>
+<script src="shared/kit.js?v=4"></script>
+<script>
+// L'awalé du lutin : l'awalé (variante abapa, règles du domaine public) contre le lutin malin.
+// Deux rangées de six cases, quatre graines par case. On sème une case dans le sens inverse des
+// aiguilles d'une montre ; si la dernière graine tombe chez l'adversaire et que la case contient
+// alors 2 ou 3 graines, on les prend, ainsi que les cases précédentes dans le même cas. On ne
+// prend pas toutes les graines de l'adversaire d'un coup (grand chelem interdit), et on doit le
+// nourrir s'il n'a plus rien. Le premier à 25 graines gagne.
+// Apprentissage : un premier toucher montre le trajet et la prise, un second joue. Un panneau
+// explique en une phrase ce qui vient de se passer.
+(()=>{
+const K=Kit,C=K.C,t=K.t;
+const W=400,H=640;
+// cases : 0 à 5 en bas, de gauche à droite (le joueur) ; 6 à 11 en haut, de droite à gauche (le lutin)
+const PX=i=>i<6?52+i*59.2:52+(11-i)*59.2,PY=i=>i<6?360:262,PR=26;
+let S;
+
+const cote=i=>i<6?0:1;
+const somme=(b,s)=>b.slice(s*6,s*6+6).reduce((a,v)=>a+v,0);
+function semer(b,st,i){
+  const nb=b.slice(),s=nb[i],side=cote(i),opp=x=>cote(x)!==side;nb[i]=0;let k=i;const pas=[];
+  // avec 12 graines ou plus, on fait le tour et on saute la case de départ
+  for(let n=s;n>0;){k=(k+1)%12;if(k===i)continue;nb[k]++;pas.push(k);n--;}
+  let prises=[],j=k;
+  while(opp(j)&&(nb[j]===2||nb[j]===3)){prises.push(j);j=(j+11)%12;}
+  let gain=prises.reduce((a,p)=>a+nb[p],0);const chelem=gain>0&&gain===somme(nb,1-side);
+  if(chelem){prises=[];gain=0;}
+  const avant=nb.slice();for(const p of prises)nb[p]=0;
+  const st2=st.slice();st2[side]+=gain;
+  return{b:nb,avant,st:st2,pas,prises,gain,der:k,chelem};
+}
+function coups(b,side){
+  const r=[],affame=somme(b,1-side)===0;
+  for(let i=side*6;i<side*6+6;i++){if(!b[i])continue;if(affame&&somme(semer(b,[0,0],i).b,1-side)===0)continue;r.push(i);}
+  return r;
+}
+// le lutin malin : il regarde trois coups devant lui
+function minimax(b,st,side,prof,a,be){
+  if(st[0]>=25||st[1]>=25||prof===0)return st[1]-st[0];
+  const cs=coups(b,side);
+  if(!cs.length){const f=st.slice();f[0]+=somme(b,0);f[1]+=somme(b,1);return f[1]-f[0];}
+  if(side===1){let v=-99;for(const i of cs){const r=semer(b,st,i);v=Math.max(v,minimax(r.b,r.st,0,prof-1,a,be));a=Math.max(a,v);if(a>=be)break;}return v;}
+  let v=99;for(const i of cs){const r=semer(b,st,i);v=Math.min(v,minimax(r.b,r.st,1,prof-1,a,be));be=Math.min(be,v);if(a>=be)break;}return v;
+}
+function coupLutin(){
+  const cs=coups(S.b,1).map(i=>{const r=semer(S.b,S.st,i);return{i,v:minimax(r.b,r.st,0,3,-99,99)+Math.random()*.4};}).sort((x,y)=>y.v-x.v);
+  // de temps en temps, il ne voit pas le meilleur coup
+  return cs.length>1&&Math.random()<.12?cs[1].i:cs[0].i;
+}
+
+function demarrer(){
+  S={b:Array(12).fill(4),st:[0,0],tour:0,sel:null,anim:null,fin:false,sansPrise:0,coups:0,score:0,
+     msg:t('Le dé décide qui commence : 1 à 3, le lutin ; 4 à 6, toi.','The die decides who starts: 1 to 3, the elf; 4 to 6, you.'),pense:0,flash:{},coupsJ:0,de:{f:K.ent(1,6),t:0}};
+  S.tour=-1;
+  majStats();
+}
+function majStats(){K.stat('score',S.st[0]*20);K.stat('graines',S.st[0]);}
+
+// ── Toucher : 1er toucher = aperçu, 2e = jouer ──
+function bas(x,y){
+  if(!S||S.anim||S.tour!==0||S.fin)return;
+  let i=-1;for(let k=0;k<6;k++)if(Math.hypot(x-PX(k),y-PY(k))<PR+6)i=k;
+  if(i<0){if(S.sel!=null){S.sel=null;S.msg=t('Touche une de tes cases pour voir le coup.','Tap one of your pits to preview the move.');}return;}
+  if(!S.b[i]){S.msg=t('Cette case est vide : choisis-en une autre.','This pit is empty: pick another one.');S.sel=null;K.bip(200,.06,'triangle',.05);return;}
+  const legal=coups(S.b,0);
+  if(!legal.includes(i)){S.msg=t('Le lutin n\'a plus de graines : tu dois en semer chez lui. Cette case n\'y arrive pas.','The elf has no seeds left: you must sow some on his side. This pit doesn\'t reach.');S.sel=null;K.bip(200,.06,'triangle',.05);return;}
+  if(S.sel===i){S.sel=null;lancerCoup(i);return;}
+  S.sel=i;K.son('tap');
+  const r=semer(S.b,S.st,i);
+  S.msg=(S.b[i]>=12?t('Avec 12 graines ou plus, tu fais le tour et tu sautes ta case de départ. ','With 12 seeds or more, you go all the way round and skip your starting pit. '):'')+
+    (r.gain?t(`Ta dernière graine tombe chez le lutin et fait ${r.prises.length>1?'des cases':'une case'} de 2 ou 3 : tu prends ${r.gain} graine${r.gain>1?'s':''} !`,
+               `Your last seed lands on the elf's side and makes ${r.prises.length>1?'pits':'a pit'} of 2 or 3: you take ${r.gain} seed${r.gain>1?'s':''}!`)
+     :r.chelem?t('Ce coup prendrait toutes les graines du lutin : c\'est interdit, il ne prend rien.','This move would take all the elf\'s seeds: not allowed, it takes nothing.')
+     :t(`Tes ${S.b[i]} graines vont jusqu'à la case surlignée. Pas de prise.`,`Your ${S.b[i]} seeds go up to the highlighted pit. No capture.`));
+  // la riposte du lutin : ce qu'il pourrait prendre au coup suivant
+  const risque=Math.max(0,...coups(r.b,1).map(j=>semer(r.b,r.st,j).gain));
+  S.msg+=' '+(risque?t(`Attention : ensuite, le lutin pourrait te prendre ${risque} graine${risque>1?'s':''}.`,`Careful: the elf could then take ${risque} of your seeds.`):t('Le lutin ne pourra rien te prendre au coup suivant.','The elf can\'t take anything from you next move.'))+' '+t('Touche encore pour jouer.','Tap again to play.');
+}
+function lancerCoup(i){
+  const r=semer(S.b,S.st,i);
+  S.anim={i,r,k:0,t:0,main:S.b[i],etape:'semer'};S.b[i]=0;S.sel=null;K.son('woosh');
+}
+function finCoup(){
+  const a=S.anim,r=a.r,qui=cote(a.i);S.anim=null;
+  S.b=r.b;S.st=r.st;S.coups++;if(qui===0)S.coupsJ++;
+  if(r.gain){S.sansPrise=0;K.son(qui===0?'bonus':'aie');for(const p of r.prises)S.flash[p]=1;
+    K.texte(qui===0?W-48:48,qui===0?470:150,'+'+r.gain,qui===0?C.g:C.r,24);}else S.sansPrise++;
+  if(qui===1)S.msg=r.gain?t(`Le lutin a pris ${r.gain} graine${r.gain>1?'s':''} : sa dernière graine est tombée chez toi sur une case de 2 ou 3. Évite de laisser des cases à 1 ou 2 graines.`,
+                            `The elf took ${r.gain} seed${r.gain>1?'s':''}: his last seed landed on your side in a pit of 2 or 3. Avoid leaving pits with 1 or 2 seeds.`)
+                     :t('Le lutin a joué. À toi : touche une case pour voir le coup.','The elf has played. Your turn: tap a pit to preview the move.');
+  else if(r.gain)S.msg=t(`Bien joué : ${r.gain} graine${r.gain>1?'s':''} prise${r.gain>1?'s':''} !`,`Well played: ${r.gain} seed${r.gain>1?'s':''} taken!`);
+  else if(r.chelem)S.msg=t('Grand chelem interdit : tu aurais pris toutes ses graines, donc tu ne prends rien.','Grand slam not allowed: you would have taken all his seeds, so you take nothing.');
+  else S.msg=t('Le lutin réfléchit…','The elf is thinking…');
+  majStats();
+  if(S.st[0]>=25||S.st[1]>=25)return terminer();
+  // la fin anti-boucle ne vaut qu'en fin de partie, quand il reste peu de graines
+  if(S.sansPrise>=40&&somme(S.b,0)+somme(S.b,1)<=12)return terminer(t('Les graines tournent en rond : chacun garde celles de son côté.','The seeds go round and round: each keeps those on their side.'));
+  S.tour=1-S.tour;
+  if(S.sansPrise>=30&&somme(S.b,0)+somme(S.b,1)<=12){const n=40-S.sansPrise;S.msg+=' '+t(`Plus de prise depuis longtemps : encore ${n} coups sans prise et chacun garde les graines de son côté.`,`No capture for a while: ${n} more moves without one and each keeps the seeds on their side.`);}
+  if(!coups(S.b,S.tour).length)return terminer(S.tour===1?t('Le lutin ne peut pas te donner de graines : la partie s\'arrête, chacun garde les graines de son côté.','The elf can\'t give you any seeds: the game ends, each keeps the seeds on their side.'):t('Tu ne peux pas donner de graines au lutin : la partie s\'arrête, chacun garde les graines de son côté.','You can\'t give the elf any seeds: the game ends, each keeps the seeds on their side.'));
+  if(S.tour===1)S.pense=.5;
+  else if(somme(S.b,1)===0)S.msg=t('Le lutin n\'a plus de graines : tu dois jouer une case qui en sème chez lui.','The elf has no seeds left: you must play a pit that sows on his side.');
+}
+function terminer(pourquoi){
+  if(pourquoi){S.st[0]+=somme(S.b,0);S.st[1]+=somme(S.b,1);S.b=S.b.map(()=>0);}
+  S.fin=true;majStats();
+  const gagne=S.st[0]>S.st[1],nul=S.st[0]===S.st[1];
+  const vite=gagne?5*Math.max(0,60-S.coupsJ):0;S.score=S.st[0]*20+(gagne?300+20*(S.st[0]-S.st[1])+vite:0);K.stat('score',S.score);
+  S.msg=(pourquoi?pourquoi+' ':'')+(gagne?t('Tu as battu le lutin malin !','You beat the clever elf!'):nul?t('Match nul.','Draw.'):t('Le lutin malin a gagné.','The clever elf won.'));
+  K.son(gagne?'yams':'fin');
+  setTimeout(()=>K.fin({score:S.score,titre:gagne?['Victoire sur le lutin','Victory over the elf']:nul?['Match nul','Draw']:['Le lutin a gagné','The elf won'],details:[
+    [S.st[0],['Tes graines','Your seeds']],[S.st[1],['Graines du lutin','Elf\'s seeds']],[S.coupsJ,['Tes coups','Your moves']],
+    [gagne?'+'+(300+20*(S.st[0]-S.st[1])+vite):'·',['Bonus de victoire','Victory bonus']]],delai:300}),1800);
+}
+
+function maj(dt){
+  // dé de départ : il roule 1,2 s, puis donne le premier tour
+  if(S.de){S.de.t+=dt;if(S.de.t<1.2){if(Math.floor(S.de.t*12)!==Math.floor((S.de.t-dt)*12)){S.de.v=K.ent(1,6);K.bip(500,.03,'square',.03);}return;}
+    const f=S.de.f;S.de=null;S.tour=f>=4?0:1;S.deFinal=f;
+    S.msg=S.tour===0?t(`Le dé fait ${f} : tu commences. Touche une de tes cases, en bas, pour voir où iront ses graines.`,`The die shows ${f}: you start. Tap one of your pits, at the bottom, to see where its seeds will go.`)
+      :t(`Le dé fait ${f} : le lutin commence.`,`The die shows ${f}: the elf starts.`);if(S.tour===1)S.pense=.6;K.son('point');}
+  for(const k in S.flash){S.flash[k]-=dt*1.5;if(S.flash[k]<=0)delete S.flash[k];}
+  if(S.anim){const a=S.anim;a.t+=dt;
+    // une graine toutes les 0,09 s
+    while(a.t>.09&&a.k<a.r.pas.length){a.t-=.09;S.b[a.r.pas[a.k]]++;a.k++;a.main--;K.bip(520+a.k*25,.04,'sine',.05);}
+    if(a.k>=a.r.pas.length&&a.t>.2)finCoup();return;}
+  if(S.tour===1&&!S.fin){S.pense-=dt;if(S.pense<=0)lancerCoup(coupLutin());}
+}
+
+// ── Dessin ──
+const COUL=['#e04848','#2fae6a','#f5c842','#c9d3e6','#9b78f0'];
+function graines(c,x,y,n,r){
+  const vis=Math.min(n,22);
+  for(let k=0;k<vis;k++){const a=k*2.4,d=k?Math.min(r-7,4+Math.sqrt(k)*4.2):0,gx=x+Math.cos(a)*d,gy=y+Math.sin(a)*d;
+    c.fillStyle=COUL[(k*7+Math.floor(x))%COUL.length];c.beginPath();c.arc(gx,gy,4.6,0,7);c.fill();
+    c.fillStyle='rgba(255,255,255,.55)';c.beginPath();c.arc(gx-1.4,gy-1.6,1.4,0,7);c.fill();}
+}
+function lutinMalin(c,x,y){
+  c.save();c.translate(x,y);
+  c.fillStyle='#2f9a5a';K.rr(c,-14,6,28,22,8);c.fill();
+  c.fillStyle='#f3c9a2';c.beginPath();c.arc(0,-4,13,0,7);c.fill();
+  c.beginPath();c.moveTo(-12,-6);c.lineTo(-22,-12);c.lineTo(-11,0);c.fill();c.beginPath();c.moveTo(12,-6);c.lineTo(22,-12);c.lineTo(11,0);c.fill();
+  c.fillStyle='#1c1a24';c.beginPath();c.arc(-4.5,-6,1.8,0,7);c.arc(4.5,-6,1.8,0,7);c.fill();
+  c.strokeStyle='#1c1a24';c.lineWidth=1.6;c.beginPath();c.moveTo(-8,-11);c.lineTo(-2,-9);c.moveTo(8,-11);c.lineTo(2,-9);c.stroke(); // sourcils malins
+  c.beginPath();c.moveTo(-5,1);c.quadraticCurveTo(1,6,7,0);c.stroke();
+  c.fillStyle='#d63a3a';c.beginPath();c.moveTo(-13,-12);c.quadraticCurveTo(-2,-34,18,-32);c.lineTo(13,-12);c.closePath();c.fill();
+  c.fillStyle='#f4f1ea';K.rr(c,-14,-15,28,6,3);c.fill();c.fillStyle=C.y;c.beginPath();c.arc(18,-32,3.5,0,7);c.fill();
+  c.restore();
+}
+function dessiner(c,dt){
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#141a30');g.addColorStop(1,'#1c2240');c.fillStyle=g;c.fillRect(0,0,W,H);
+  K.neige(c,W,H,dt,30);
+  // le plateau en bois
+  c.fillStyle='rgba(0,0,0,.35)';K.rr(c,14,216,W-28,198,26);c.fill();
+  const bois=c.createLinearGradient(0,210,0,410);bois.addColorStop(0,'#7a4a2a');bois.addColorStop(.5,'#5e371f');bois.addColorStop(1,'#7a4a2a');
+  c.fillStyle=bois;K.rr(c,10,210,W-20,196,24);c.fill();
+  c.strokeStyle='rgba(255,220,170,.18)';c.lineWidth=2;c.stroke();
+  // sens de semis : flèche qui fait le tour du plateau
+  c.strokeStyle='rgba(245,200,66,.35)';c.lineWidth=2;c.setLineDash([4,6]);c.beginPath();
+  c.moveTo(40,400);c.lineTo(W-40,400);c.arc(W-40,311,89,Math.PI/2,-Math.PI/2,true);c.lineTo(40,222);c.arc(40,311,89,-Math.PI/2,Math.PI/2,true);c.stroke();c.setLineDash([]);
+  c.fillStyle='rgba(245,200,66,.6)';c.beginPath();c.moveTo(W/2+8,400);c.lineTo(W/2-4,394);c.lineTo(W/2-4,406);c.fill();c.beginPath();c.moveTo(W/2-8,222);c.lineTo(W/2+4,216);c.lineTo(W/2+4,228);c.fill();
+  const b=S?S.b:Array(12).fill(4);
+  // aperçu du coup choisi
+  let ap=null;if(S&&S.sel!=null)ap=semer(S.b,S.st,S.sel);
+  for(let i=0;i<12;i++){const x=PX(i),y=PY(i),k=S&&S.flash[i]||0;
+    c.fillStyle='#3a2212';c.beginPath();c.arc(x,y,PR,0,7);c.fill();
+    c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.arc(x,y+3,PR-3,0,7);c.fill();
+    if(ap&&ap.pas.includes(i)){c.strokeStyle='rgba(245,200,66,.45)';c.lineWidth=2;c.beginPath();c.arc(x,y,PR+2,0,7);c.stroke();}
+    if(ap&&i===ap.der){c.strokeStyle=ap.gain?C.g:C.y;c.lineWidth=4;c.shadowColor=c.strokeStyle;c.shadowBlur=12;c.beginPath();c.arc(x,y,PR+3,0,7);c.stroke();c.shadowBlur=0;}
+    if(ap&&ap.prises.includes(i)){c.fillStyle='rgba(39,196,126,.25)';c.beginPath();c.arc(x,y,PR,0,7);c.fill();}
+    if(S&&i===S.sel){c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(x,y,PR+3,0,7);c.stroke();}
+    if(k){c.fillStyle=`rgba(255,255,255,${k*.35})`;c.beginPath();c.arc(x,y,PR,0,7);c.fill();}
+    graines(c,x,y,b[i],PR);
+    // nombre de graines, sous la case (au-dessus pour la rangée du lutin)
+    c.font=K.police(14,800);c.textAlign='center';c.textBaseline='middle';
+    // pendant l'aperçu, les cases du trajet montrent leur nombre après le semis, en jaune
+    const apres=ap&&(ap.pas.includes(i)||i===S.sel);c.fillStyle=apres?C.y:i<6?C.tx:'rgba(236,234,246,.7)';
+    c.fillText(apres?ap.avant[i]:b[i],x,i<6?y+PR+14:y-PR-13);
+  }
+  if(S&&(S.de||S.deFinal&&S.coups===0)){const f=S.de?S.de.v||S.de.f:S.deFinal;K.de(c,W/2,311,34,f,{eclat:C.y});}
+  // graines en main pendant le semis
+  if(S&&S.anim&&S.anim.main>0){const a=S.anim,i=a.k?a.r.pas[a.k-1]:a.i;c.font=K.police(12,800);c.fillStyle=C.y;c.textAlign='center';c.fillText(t(`${a.main} en main`,`${a.main} in hand`),PX(i),PY(i)+(i<6?-PR-12:PR+14));}
+  // les deux greniers
+  lutinMalin(c,52,150);
+  c.font=K.police(13,800);c.textAlign='left';c.fillStyle=C.tx;c.fillText(t('Le lutin malin','The clever elf'),82,140);
+  c.font=K.police(28,900);c.fillStyle=C.r;c.fillText(S?S.st[1]:0,82,170);c.font=K.police(13,700);c.fillStyle=C.mu;c.fillText(t('graines prises','seeds taken'),122,172);
+  if(S&&S.tour===1&&!S.fin&&!S.anim){c.fillStyle=C.mu;c.font=K.police(11,700);c.fillText(t('réfléchit…','is thinking…'),82,188);}
+  c.textAlign='right';c.font=K.police(13,800);c.fillStyle=C.tx;c.fillText(t('Toi','You'),W-24,448);
+  c.font=K.police(28,900);c.fillStyle=C.g;c.fillText(S?S.st[0]:0,W-24,478);c.font=K.police(13,700);c.fillStyle=C.mu;c.fillText(t('graines prises, 25 pour gagner','seeds taken, 25 to win'),W-64,480);
+  // jauges vers 25
+  if(S){c.fillStyle='#1e1e28';K.rr(c,82,198,W-106,5,2);c.fill();c.fillStyle=C.r;K.rr(c,82,198,(W-106)*Math.min(1,S.st[1]/25),5,2);c.fill();
+    c.fillStyle='#1e1e28';K.rr(c,24,424,W-48,5,2);c.fill();c.fillStyle=C.g;K.rr(c,W-24-(W-48)*Math.min(1,S.st[0]/25),424,(W-48)*Math.min(1,S.st[0]/25),5,2);c.fill();}
+  // panneau d'explication
+  if(S){c.fillStyle='rgba(9,9,13,.75)';K.rr(c,14,506,W-28,120,14);c.fill();
+    c.font=K.police(14,600);c.textAlign='left';c.textBaseline='top';c.fillStyle=C.tx;
+    const mots=S.msg.split(' ');let ligne='',y=520;for(const m of mots){const essai=ligne?ligne+' '+m:m;if(c.measureText(essai).width>W-60){c.fillText(ligne,30,y);y+=20;ligne=m;}else ligne=essai;}c.fillText(ligne,30,y);
+    c.textBaseline='middle';}
+  else{lutinMalin(c,200,520);}
+}
+
+K.jeu({id:'23-awale',case:23,W,H,
+  titre:['L\'awalé du lutin','The Elf\'s Awale'],
+  accroche:['Un jeu de graines très ancien, venu d\'Afrique. Touche une case pour voir le coup, touche-la encore pour jouer.','A very old seed game from Africa. Tap a pit to preview the move, tap it again to play.'],
+  regles:[
+    ['Deux rangées de 6 cases : les tiennes en bas, celles du lutin en haut. 4 graines par case au départ','Two rows of 6 pits: yours at the bottom, the elf\'s at the top. 4 seeds per pit to start'],
+    ['Touche une de tes cases : tu prends toutes ses graines et tu en poses une dans chaque case suivante, chez toi puis chez le lutin, dans le sens de la flèche','Tap one of your pits: pick up all its seeds and drop one in each next pit, yours then the elf\'s, following the arrow'],
+    ['Si ta dernière graine tombe chez le lutin et que cette case contient alors 2 ou 3 graines, tu les gagnes. Tu gagnes aussi la case juste avant si elle a 2 ou 3 graines, et ainsi de suite','If your last seed lands on the elf\'s side and that pit now holds 2 or 3 seeds, you win them. You also win the pit just before if it holds 2 or 3, and so on'],
+    ['Le lutin prend chez toi de la même façon : méfie-toi de tes cases à 1 ou 2 graines','The elf captures on your side the same way: watch your pits with 1 or 2 seeds'],
+    ['Le premier à 25 graines gagne. Si le lutin n\'a plus aucune graine, tu dois lui en donner. Score : 20 points par graine, plus un bonus de victoire qui grandit avec l\'écart et ta rapidité','First to 25 seeds wins. If the elf has no seeds left, you must give him some. Score: 20 points per seed, plus a win bonus that grows with the gap and your speed']],
+  bouton:['Défier le lutin','Challenge the elf'],
+  stats:[['score',['Score','Score'],0],['graines',['Tes graines','Your seeds'],0]],
+  demarrer,maj,dessiner,bas,
+});
+window.__awale=()=>S;
+})();
+</script>
+</body>
+</html>

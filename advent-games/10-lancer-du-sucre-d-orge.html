@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Le lancer du sucre d'orge | Mon Yams</title>
+<link rel="stylesheet" href="shared/kit.css?v=2">
+</head>
+<body>
+<script src="shared/pont.js?v=3"></script>
+<script src="shared/kit.js?v=4"></script>
+<script>
+// Le lancer du sucre d'orge : un lancer de javelot de Noël, en trois gestes.
+// 1. L'élan : on tape en alternant gauche et droite, le Père Noël court d'autant plus vite
+//    qu'on tape vite (pas de vitesse maximale : on peut toujours faire mieux).
+// 2. Le timing : on appuie sur « Lancer » au plus près de la ligne, sans la franchir.
+// 3. L'angle : tant que le doigt reste posé, l'angle monte ; on lâche pour lancer (40° parfait).
+// La distance dépend des trois. Trois essais, le meilleur compte. La zone où retombe le sucre
+// d'orge porte un dé : les trois dés forment une petite main du Yams, en bonus.
+(()=>{
+const K=Kit,C=K.C,t=K.t;
+const W=400,H=640,SOL=380,PX=6,LIGNE=30,ESSAIS=3,ANGLE_PARFAIT=40;
+// boutons du bas
+const BG={x:16,y:500,w:118,h:110},BL={x:141,y:500,w:118,h:110},BD={x:266,y:500,w:118,h:110};
+let S;
+
+function demarrer(){
+  S={essai:0,phase:'pret',x:0,v:0,vMax:0,dernier:null,angle:0,res:[],faces:[],tVol:0,vol:null,cam:0,msg:null,best:0,tps:0,attente:0};
+  nouvelEssai();majStats();
+}
+function majStats(){K.stat('score',Math.round(S.best*10));K.stat('essai',`${Math.min(ESSAIS,S.essai)}/${ESSAIS}`);}
+function nouvelEssai(){S.essai++;S.phase='pret';S.x=0;S.v=0;S.angle=0;S.dernier=null;S.vol=null;S.cam=0;S.msg=null;majStats();}
+
+// ── Commandes ──
+const dans=(b,x,y)=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h;
+function pied(c){
+  if(S.phase==='pret')S.phase='course';
+  if(S.phase!=='course')return;
+  // anti-triche pied par pied : deux tapes du même pouce à moins de 90 ms, ce n'est plus un humain
+  // (les deux pouces presque ensemble, eux, restent permis)
+  const mt=performance.now();S.tPied=S.tPied||{g:0,d:0};if(mt-S.tPied[c]<90)return;S.tPied[c]=mt;
+  // alterner gauche et droite donne tout l'élan, taper deux fois du même pied presque rien
+  S.v+=S.dernier&&S.dernier!==c?.55:.12;S.dernier=c;S.vMax=Math.max(S.vMax,S.v);K.bip(c==='g'?300:360,.03,'triangle',.04);
+}
+function appuiLancer(id){
+  if(S.phase!=='course')return;
+  const reste=LIGNE-S.x;
+  if(reste<0)return mordu();
+  S.doigt=id??null;
+  S.phase='angle';S.reste=reste;S.angle=0;K.son('tap');
+}
+function lacherLancer(){
+  if(S.phase!=='angle')return;
+  lancer();
+}
+function bas(x,y,e){if(!S)return;if(dans(BG,x,y))pied('g');else if(dans(BD,x,y))pied('d');else if(dans(BL,x,y))appuiLancer(e?e.pointerId:null);}
+// le lancer ne part qu'au lâcher du doigt posé sur Lancer : taper avec l'autre pouce ne le déclenche pas
+function haut(){}
+function preparer(){const fin=e=>{if(S&&S.phase==='angle'&&S.doigt!=null&&e.pointerId===S.doigt)lacherLancer();};window.addEventListener('pointerup',fin);window.addEventListener('pointercancel',fin);}
+function touche(k,b,e){if(!S||e&&e.repeat)return;
+  if(b&&(k==='ArrowLeft'||k==='a'||k==='q'))pied('g');if(b&&(k==='ArrowRight'||k==='d'))pied('d');
+  if(k===' '||k==='ArrowUp'){if(b)appuiLancer(null);else lacherLancer();}}
+
+// ── Le lancer ──
+function lancer(){
+  // timing : parfait dans le dernier mètre (zone verte), puis 25 % de perdu par mètre d'avance
+  const tim=S.reste<=1?1:Math.max(.4,1-(S.reste-1)*.25);
+  const ecart=Math.abs(S.angle-ANGLE_PARFAIT),ang=Math.max(.3,1-Math.pow(ecart/25,2));
+  const d=S.v*S.v*.85*tim*ang;
+  const face=1+Math.floor(d/10)%6;
+  S.vol={d,tim,ang,face,angle:S.angle,v:S.v,u:0,T:1.4+Math.min(2.2,d/90)};
+  S.phase='vol';K.son('woosh');
+  S.msg=[tim>=1?t('Timing parfait !','Perfect timing!'):tim>.85?t('Bon timing','Good timing'):t('Lancé trop tôt','Thrown too early'),
+         ecart<=1.5?t('Angle parfait !','Perfect angle!'):ecart<6?t(`Angle ${Math.round(S.angle)}°`,`Angle ${Math.round(S.angle)}°`):t(`Angle ${Math.round(S.angle)}°, loin des 40°`,`Angle ${Math.round(S.angle)}°, far from 40°`)];
+}
+function mordu(){S.phase='resultat';S.attente=1.8;S.res.push({d:0,mordu:true});K.son('aie');S.msg=[t('Mordu ! La ligne est franchie','Foul! You crossed the line'),t('Essai nul','No throw')];majStats();}
+function atterrir(){
+  const v=S.vol;S.res.push({d:v.d,tim:v.tim,ang:v.ang,face:v.face});S.faces.push(v.face);
+  if(v.d>S.best){S.best=v.d;K.son('bonus');}else K.son('point');
+  K.eclats(W/2,SOL,[C.neige,C.r,'#fff'],14,140);
+  S.phase='resultat';S.attente=2.2;majStats();
+}
+
+function maj(dt){
+  S.tps+=dt;
+  if(S.phase==='course'){
+    // le Père Noël ralentit dès qu'on cesse de taper
+    S.v*=Math.exp(-.45*dt);S.x+=S.v*dt;
+    if(S.x>LIGNE+.2)return mordu();
+  }
+  if(S.phase==='angle'){
+    S.v*=Math.exp(-.2*dt);S.angle=Math.min(80,S.angle+48*dt);
+    if(S.angle>=80)lancer();
+  }
+  if(S.phase==='vol'){S.vol.u+=dt/S.vol.T;if(S.vol.u>=1){S.vol.u=1;atterrir();}}
+  if(S.phase==='resultat'){S.attente-=dt;if(S.attente<=0){if(S.essai>=ESSAIS)return fin();nouvelEssai();}}
+  // caméra : le coureur, puis le sucre d'orge en vol
+  const cible=S.phase==='vol'||S.phase==='resultat'&&S.vol?LIGNE+S.vol.d*S.vol.u-20:Math.max(0,S.x-12);
+  S.cam+=(cible-S.cam)*Math.min(1,dt*(S.phase==='vol'?6:8));
+}
+function fin(){
+  // bonus de la main de trois dés : paire ou brelan
+  // bonus des dés : ×1,05 pour une paire, ×1,12 pour un brelan (lancer court exprès ne paie plus)
+  const m=S.faces.length>=2?K.main(S.faces):null,mult=m&&m.id==='brelan'?1.12:m&&m.id==='paire'?1.05:1;
+  const score=Math.round(S.best*10*mult),bonus=score-Math.round(S.best*10);
+  K.fin({score,titre:['Fin du concours','Contest over'],details:[
+    [S.best.toFixed(1).replace('.',K.EN?'.':',')+' m',['Meilleur lancer','Best throw']],
+    [Math.round(S.vMax*3.6)+' km/h',['Vitesse de pointe','Top speed']],
+    [S.faces.length?S.faces.join(' · '):'·',['Dés des zones','Zone dice']],
+    [bonus?`${m.nom} ×${mult.toFixed(2).replace('.',K.EN?'.':',')}`:'·',['Bonus du Yams','Yams bonus']]]});
+}
+
+// ── Dessin ──
+const ecran=m=>(m-S.cam)*PX+60;
+function pereNoel(c,x,y,phase,ang){
+  const course=phase==='course'||phase==='pret',v=S?S.v:0,k=course?Math.min(1,v/6):0;
+  // foulée : le cycle avance avec la distance parcourue, deux pas par tour
+  const ph=S?S.x*3.1:K.temps*4,bob=-Math.abs(Math.sin(ph))*4*k,pench=course?.12+Math.min(.38,v*.03):0;
+  c.save();c.translate(x,y);
+  c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(0,0,18,4,0,0,7);c.fill();
+  c.translate(0,bob);
+  // jambes à deux segments : genou plié en arrière quand la jambe passe derrière
+  const jambe=(off,col)=>{const a=k?Math.sin(ph+off)*1.05*k:off?.15:-.15,hx=0,hy=-24;
+    const gx=hx+Math.sin(a)*11,gy=hy+Math.cos(a)*11,pli=k?.25+1.3*Math.max(0,-Math.cos(ph+off))*k:.1,a2=a-pli;
+    c.strokeStyle=col;c.lineWidth=6;c.lineCap='round';c.beginPath();c.moveTo(hx,hy);c.lineTo(gx,gy);c.lineTo(gx+Math.sin(a2)*12,gy+Math.cos(a2)*12);c.stroke();
+    c.fillStyle='#1c1a24';c.beginPath();c.ellipse(gx+Math.sin(a2)*12+3,gy+Math.cos(a2)*12,5,3,a2*.3,0,7);c.fill();};
+  jambe(Math.PI,'#14121a');
+  c.save();c.rotate(pench);
+  // bras arrière, qui balance à l'opposé de la jambe
+  const bras=k?Math.sin(ph)*1.1*k:.2;c.strokeStyle='#b52f2f';c.lineWidth=6;c.beginPath();c.moveTo(-2,-42);c.lineTo(-2+Math.sin(-bras)*13,-42+Math.cos(-bras)*13);c.stroke();
+  c.fillStyle='#d63a3a';K.rr(c,-11,-50,22,28,9);c.fill();c.fillStyle='#f4f1ea';c.fillRect(-11,-26,22,4);
+  c.fillStyle='#1c1a24';c.fillRect(-11,-36,22,4);c.fillStyle=C.y;c.fillRect(-3,-37,6,6);
+  c.fillStyle='#f1c9a5';c.beginPath();c.arc(4,-58,8,0,7);c.fill();
+  c.fillStyle='#f4f1ea';c.beginPath();c.ellipse(7,-53,6,6,0,0,7);c.fill();
+  // bonnet qui flotte derrière avec la vitesse
+  const vent=k*10;c.fillStyle='#d63a3a';c.beginPath();c.moveTo(-5,-62);c.quadraticCurveTo(-4-vent*.4,-76+vent*.5,-17-vent,-70+vent*.6);c.lineTo(10,-62);c.closePath();c.fill();
+  c.fillStyle='#f4f1ea';c.fillRect(-5,-64,16,4);c.beginPath();c.arc(-17-vent,-70+vent*.6,3,0,7);c.fill();
+  // le sucre d'orge, tenu par le bras avant
+  if(phase!=='vol'&&phase!=='resultat'){const a=-(ang||12)*Math.PI/180;sucre(c,6,-44,a,1);
+    c.strokeStyle='#d63a3a';c.lineWidth=6;c.beginPath();c.moveTo(2,-42);c.lineTo(10,-46);c.stroke();}
+  c.restore();
+  jambe(0,'#1c1a24');
+  c.restore();
+}
+function sucre(c,x,y,a,ech){
+  c.save();c.translate(x,y);c.rotate(a);c.scale(ech,ech);c.lineCap='round';
+  c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.moveTo(-26,0);c.lineTo(26,0);c.arc(26,-5,5,Math.PI/2,-Math.PI/2,true);c.stroke();
+  c.strokeStyle=C.r;c.setLineDash([4,4]);c.beginPath();c.moveTo(-26,0);c.lineTo(26,0);c.arc(26,-5,5,Math.PI/2,-Math.PI/2,true);c.stroke();c.setLineDash([]);
+  c.restore();
+}
+// public du stade : places tirées une fois pour toutes
+const PUBLIC=Array.from({length:120},(_,i)=>({x:(i%30)*24+(Math.floor(i/30)%2)*12,r:Math.floor(i/30),coul:['#d63a3a','#27c47e','#f5c842','#e9eef7','#4d9bf0','#9b78f0'][(i*7)%6],bonnet:i%5===0,ph:i*1.7}));
+function decor(c){
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#070a18');g.addColorStop(1,'#1c2442');c.fillStyle=g;c.fillRect(0,0,W,H);
+  const cam=S?S.cam:K.temps*3,v=S?S.v:0,fete=Math.min(1,v/9);
+  // pylônes d'éclairage, avec leurs grilles de projecteurs et leurs faisceaux
+  for(const bx of[40,360]){const x=bx-((cam*PX*.06)%40);
+    c.fillStyle='rgba(255,250,220,.06)';c.beginPath();c.moveTo(x-18,100);c.lineTo(x-90,SOL);c.lineTo(x+90,SOL);c.lineTo(x+18,100);c.fill();
+    c.fillStyle='#2a3150';c.fillRect(x-3,100,6,120);
+    c.fillStyle='#3a4266';K.rr(c,x-22,82,44,22,4);c.fill();
+    for(let r=0;r<2;r++)for(let q=0;q<4;q++){c.fillStyle='#fff8d8';c.shadowColor='#fff3b0';c.shadowBlur=10;c.fillRect(x-19+q*10,85+r*9,7,6);}c.shadowBlur=0;}
+  // tableau d'affichage
+  {const x=200-((cam*PX*.08)%600);c.fillStyle='#141830';K.rr(c,x-70,78,140,40,6);c.fill();c.strokeStyle='#3a4266';c.lineWidth=2;c.stroke();
+    c.font=K.police(11,900);c.textAlign='center';c.textBaseline='middle';c.fillStyle=C.y;c.fillText(t('LANCER DU SUCRE D\'ORGE','CANDY CANE THROW'),x,90);
+    c.fillStyle=C.g;c.font=K.police(13,900);c.fillText(S&&S.best?t('Record ','Best ')+S.best.toFixed(1).replace('.',K.EN?'.':',')+' m':'MON YAMS',x,107);}
+  // gradins en trois rangées, le public s'agite quand le Père Noël va vite
+  c.fillStyle='#10152c';c.fillRect(0,178,W,150);
+  for(let r=0;r<4;r++){c.fillStyle=r%2?'#161c38':'#131931';c.fillRect(0,188+r*34,W,30);}
+  const dec=(cam*PX*.35)%720;
+  for(const p of PUBLIC){const x=((p.x*1-dec)%720+720)%720-10;if(x>W+10)continue;const y=205+p.r*34-(fete?Math.abs(Math.sin(K.tFrame/120+p.ph))*5*fete:0);
+    c.fillStyle=p.coul;c.globalAlpha=.55;K.rr(c,x-6,y,12,12,4);c.fill();
+    c.fillStyle='#f1c9a5';c.beginPath();c.arc(x,y-4,5,0,7);c.fill();
+    if(p.bonnet){c.fillStyle='#d63a3a';c.beginPath();c.moveTo(x-5,y-6);c.lineTo(x+5,y-6);c.lineTo(x-2,y-14);c.fill();c.fillStyle='#fff';c.fillRect(x-5,y-7,10,2);}
+    if(fete>.6&&(p.ph*10)%3<1){c.strokeStyle='#f1c9a5';c.lineWidth=2;c.beginPath();c.moveTo(x+5,y+2);c.lineTo(x+9,y-8-Math.sin(K.tFrame/90+p.ph)*3);c.stroke();}
+    c.globalAlpha=1;}
+  // muret avec panneaux publicitaires
+  c.fillStyle='#0d1020';c.fillRect(0,328,W,30);
+  const pubs=[['MON YAMS',C.y],[t('JOYEUX NOËL','MERRY XMAS'),C.r],['YAMS !',C.g],[t('PÔLE NORD','NORTH POLE'),C.b]];
+  const dp=(cam*PX*.9)%440;
+  for(let k=0;k<6;k++){const x=k*110-dp;const pb=pubs[k%4];c.fillStyle='#1a1f3a';c.fillRect(x+4,331,102,24);c.font=K.police(12,900);c.textAlign='center';c.fillStyle=pb[1];c.fillText(pb[0],x+55,343);}
+  // pelouse enneigée et piste en tartan
+  c.fillStyle='#dde6f5';c.fillRect(0,358,W,H-358);
+  if(!S){c.fillStyle='#a54a3a';c.fillRect(0,SOL,W,26);return;}
+  const xl=ecran(LIGNE);
+  c.fillStyle='#a54a3a';c.fillRect(0,SOL,Math.max(0,xl),26);
+  // couloirs et repères de chaque mètre, qui défilent sous les pieds
+  c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=1.5;c.beginPath();c.moveTo(0,SOL+9);c.lineTo(Math.max(0,xl),SOL+9);c.moveTo(0,SOL+18);c.lineTo(Math.max(0,xl),SOL+18);c.stroke();
+  for(let m=0;m<LIGNE;m++){const x=ecran(m);if(x<-5||x>xl)continue;c.fillStyle='rgba(255,255,255,.7)';c.fillRect(x,SOL+20,2,6);if(m%5===0){c.font=K.police(9,800);c.textAlign='center';c.fillStyle='rgba(255,255,255,.8)';c.fillText(m,x,SOL+3);}}
+  c.fillStyle='rgba(39,196,126,.6)';c.fillRect(ecran(LIGNE-1),SOL,PX,26);
+  c.fillStyle='#fff';c.fillRect(xl-2,SOL,5,26);
+  // secteur de chute : deux lignes qui s'écartent
+  c.strokeStyle='rgba(28,26,36,.18)';c.lineWidth=2;c.beginPath();c.moveTo(xl,SOL+26);c.lineTo(xl+900,SOL+120);c.moveTo(xl,SOL);c.lineTo(xl+900,SOL-6);c.stroke();
+  // zones de 10 m au-delà de la ligne, chacune avec son dé
+  for(let m=10;m<=400;m+=10){const x=ecran(LIGNE+m);if(x<-30||x>W+30)continue;
+    c.strokeStyle='rgba(28,26,36,.25)';c.lineWidth=2;c.beginPath();c.moveTo(x,SOL);c.lineTo(x,SOL+60);c.stroke();
+    c.font=K.police(12,800);c.textAlign='center';c.textBaseline='middle';c.fillStyle='#3b4a6a';c.fillText(m+' m',x,SOL+72);
+    K.de(c,x-30,SOL+40,14,1+Math.floor((m-10)/10)%6,{ombre:false});}
+  if(S.best){const x=ecran(LIGNE+S.best);c.strokeStyle=C.y;c.lineWidth=3;c.setLineDash([5,4]);c.beginPath();c.moveTo(x,SOL-40);c.lineTo(x,SOL+60);c.stroke();c.setLineDash([]);
+    c.font=K.police(11,800);c.fillStyle=C.y;c.textAlign='center';c.fillText(t('record','best'),x,SOL-48);}
+}
+function dessiner(c,dt){
+  decor(c);
+  K.neige(c,W,H,dt,30);
+  if(!S){pereNoel(c,140,SOL,'pret',20);return;}
+  // traînées de vitesse et neige soulevée derrière le coureur
+  if(S.phase==='course'&&S.v>4){const xs=ecran(Math.min(S.x,LIGNE)),k=Math.min(1,(S.v-4)/8);
+    c.strokeStyle=`rgba(255,255,255,${.25+.35*k})`;c.lineWidth=2;
+    for(let n=0;n<5;n++){const yy=SOL-12-n*11,l=20+k*50+Math.sin(K.tFrame/40+n)*8;c.beginPath();c.moveTo(xs-22-n*3,yy);c.lineTo(xs-22-n*3-l,yy);c.stroke();}
+    if(Math.floor(S.x*3.1/Math.PI)!==S.pasPrec){S.pasPrec=Math.floor(S.x*3.1/Math.PI);K.eclats(xs-4,SOL-2,['#e9eef7','#ffffff'],3,60+S.v*6);}
+    if(S.v>9)K.secoue(Math.min(2,(S.v-9)*.4));}
+  // le Père Noël sur la piste
+  pereNoel(c,ecran(Math.min(S.x,LIGNE+.2)),SOL,S.phase,S.phase==='angle'?S.angle:12);
+  // le sucre d'orge en vol
+  if(S.vol){const v=S.vol,u=v.u,h=v.d*Math.tan(v.angle*Math.PI/180)*.25,xm=LIGNE+v.d*u,ym=4*h*u*(1-u);
+    const pente=Math.atan2(-(4*h*(1-2*u))*PX,v.d*PX);sucre(c,ecran(xm),SOL-14-ym*PX,pente,1.1);
+    if(u>=1){K.de(c,ecran(xm),SOL-34,22,v.face,{eclat:C.y});}}
+  // jauges
+  c.fillStyle='rgba(9,9,13,.85)';K.rr(c,10,8,W-20,64,12);c.fill();
+  c.textBaseline='middle';c.textAlign='left';c.font=K.police(12,800);c.fillStyle=C.tx;
+  c.fillText(t(`Essai ${S.essai}/${ESSAIS}`,`Throw ${S.essai}/${ESSAIS}`),22,24);
+  c.fillStyle=C.mu;c.font=K.police(11,700);c.fillText(t('Vitesse','Speed'),22,46);
+  const vk=S.v*3.6;c.fillStyle='#1e1e28';K.rr(c,80,41,150,10,4);c.fill();c.fillStyle=vk>36?C.y:C.g;K.rr(c,80,41,Math.min(150,vk/45*150),10,4);c.fill();
+  c.fillStyle=C.tx;c.font=K.police(12,800);c.fillText(Math.round(vk)+' km/h',238,46);
+  if(S.phase==='course'||S.phase==='pret'){const reste=LIGNE-S.x,gx=80,gw=150,gy=62;
+    c.fillStyle='#1e1e28';K.rr(c,gx,gy-5,gw,10,4);c.fill();c.fillStyle='rgba(39,196,126,.9)';K.rr(c,gx+gw-30,gy-5,30,10,4);c.fill();
+    c.fillStyle='#fff';c.fillRect(gx+gw-1,gy-6,2,12);
+    if(reste<=5){const px=gx+gw*(1-Math.max(0,reste)/5);c.fillStyle=reste<=1?C.g:C.y;c.beginPath();c.arc(px,gy,7,0,7);c.fill();}
+    c.fillStyle=C.mu;c.font=K.police(10,700);c.textAlign='left';c.fillText(t('Ligne','Line'),22,gy);}
+  c.textAlign='right';c.fillStyle=C.y;c.font=K.police(13,900);c.fillText(S.best?S.best.toFixed(1).replace('.',K.EN?'.':',')+' m':'·',W-22,24);
+  c.fillStyle=C.mu;c.font=K.police(10,700);c.fillText(t('meilleur','best'),W-22,40);
+  // dés des essais
+  for(let i=0;i<ESSAIS;i++){const r=S.res[i],x=W-80+i*22,y=58;if(r&&!r.mordu)K.de(c,x,y,16,r.face,{ombre:false});else{c.strokeStyle='rgba(236,234,246,.3)';c.lineWidth=1;c.setLineDash([2,2]);K.rr(c,x-8,y-8,16,16,3);c.stroke();c.setLineDash([]);if(r&&r.mordu){c.fillStyle=C.r;c.font=K.police(10,900);c.textAlign='center';c.fillText('✕',x,y);c.textAlign='right';}}}
+  // distance jusqu'à la ligne pendant la course
+  if(S.phase==='course'||S.phase==='pret'){const reste=LIGNE-S.x;c.textAlign='center';c.font=K.police(15,900);
+    c.lineWidth=5;c.strokeStyle='rgba(7,10,24,.85)';c.strokeText(t(`Ligne dans ${Math.max(0,reste).toFixed(1).replace('.',',')} m`,`Line in ${Math.max(0,reste).toFixed(1)} m`),W/2,150);
+    c.fillStyle=reste<=2?C.g:C.tx;c.fillText(t(`Ligne dans ${Math.max(0,reste).toFixed(1).replace('.',',')} m`,`Line in ${Math.max(0,reste).toFixed(1)} m`),W/2,150);}
+  // arc de l'angle
+  if(S.phase==='angle'){const cx=W/2,cy=200,R=60;c.fillStyle='rgba(9,9,13,.75)';c.beginPath();c.arc(cx,cy,85,0,7);c.fill();c.strokeStyle='rgba(236,234,246,.25)';c.lineWidth=8;c.beginPath();c.arc(cx,cy,R,-Math.PI/2*80/90,0);c.stroke();
+    c.strokeStyle=C.g;c.beginPath();c.arc(cx,cy,R,-(ANGLE_PARFAIT+2)*Math.PI/180,-(ANGLE_PARFAIT-2)*Math.PI/180);c.stroke();
+    const a=-S.angle*Math.PI/180;c.strokeStyle=C.y;c.lineWidth=4;c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*(R+10),cy+Math.sin(a)*(R+10));c.stroke();
+    c.font=K.police(22,900);c.textAlign='center';c.fillStyle=C.tx;c.fillText(Math.round(S.angle)+'°',cx-50,cy+20);
+    c.font=K.police(12,700);c.fillStyle=C.mu;c.fillText(t('Lâche à 40°','Release at 40°'),cx,cy+40);}
+  // messages
+  if(S.msg&&(S.phase==='vol'||S.phase==='resultat')){c.textAlign='center';c.font=K.police(17,900);c.lineWidth=5;c.strokeStyle='rgba(7,10,24,.85)';c.strokeText(S.msg[0],W/2,142);c.strokeText(S.msg[1],W/2,166);c.fillStyle=C.tx;c.fillText(S.msg[0],W/2,142);c.fillText(S.msg[1],W/2,166);
+    if(S.phase==='resultat'&&S.vol&&!S.res[S.res.length-1].mordu){c.font=K.police(30,900);c.lineWidth=6;c.strokeStyle='rgba(7,10,24,.85)';c.strokeText(S.vol.d.toFixed(1).replace('.',K.EN?'.':',')+' m',W/2,210);c.fillStyle=C.y;c.fillText(S.vol.d.toFixed(1).replace('.',K.EN?'.':',')+' m',W/2,210);}}
+  if(S.phase==='pret'){c.textAlign='center';c.font=K.police(14,700);c.fillStyle=C.tx;c.lineWidth=5;c.strokeStyle='rgba(7,10,24,.85)';c.strokeText(t('Tape Gauche, Droite, Gauche, Droite… pour courir','Tap Left, Right, Left, Right… to run'),W/2,172);c.fillText(t('Tape Gauche, Droite, Gauche, Droite… pour courir','Tap Left, Right, Left, Right… to run'),W/2,172);}
+  // boutons
+  const btn=(b,txt,coul,actif)=>{c.fillStyle=actif?coul:'#1e2238';K.rr(c,b.x,b.y,b.w,b.h,16);c.fill();c.strokeStyle=coul;c.lineWidth=2;c.stroke();
+    c.font=K.police(16,900);c.textAlign='center';c.fillStyle=actif?'#0d1020':C.tx;c.fillText(txt,b.x+b.w/2,b.y+b.h/2);};
+  const enCourse=S.phase==='pret'||S.phase==='course';
+  btn(BG,t('Gauche','Left'),C.t,enCourse&&S.dernier!=='g');btn(BD,t('Droite','Right'),C.t,enCourse&&S.dernier==='g');
+  const zone=S.phase==='course'&&LIGNE-S.x<=1&&LIGNE-S.x>=0;
+  btn(BL,S.phase==='angle'?t('Lâche !','Release!'):t('Lancer','Throw'),zone?C.g:C.y,zone||S.phase==='course'&&LIGNE-S.x<6||S.phase==='angle');
+}
+
+K.jeu({id:'10-lancer-du-sucre-d-orge',case:10,W,H,
+  titre:['Le lancer du sucre d\'orge','Candy Cane Throw'],
+  accroche:['Le Père Noël prend son élan et lance un sucre d\'orge géant le plus loin possible.','Santa takes a run-up and throws a giant candy cane as far as he can.'],
+  regles:[
+    ['Élan : tape Gauche, Droite, Gauche, Droite le plus vite possible. Plus tu tapes vite, plus il court vite, sans limite','Run-up: tap Left, Right, Left, Right as fast as you can. The faster you tap, the faster he runs, with no limit'],
+    ['Timing : appuie sur Lancer au plus près de la ligne blanche, sans la franchir. Dans la zone verte, le dernier mètre avant la ligne, c\'est parfait ; au-delà de la ligne, l\'essai est mordu','Timing: press Throw as close as possible to the white line without crossing it. In the green zone, the last metre before the line, it is perfect; past the line, the throw is a foul'],
+    ['Angle : garde le doigt sur Lancer, l\'angle monte ; lâche à 40° pour un angle parfait. La distance dépend de la vitesse, du timing et de l\'angle','Angle: keep your finger on Throw, the angle rises; release at 40° for a perfect angle. The distance depends on speed, timing and angle'],
+    ['Trois essais, le meilleur compte. Chaque zone de 10 m porte un dé : tes trois dés multiplient le score par 1,05 s\'ils font une paire, par 1,12 s\'ils font un brelan','Three throws, the best counts. Each 10 m zone carries a die: your three dice multiply the score by 1.05 for a pair, by 1.12 for three of a kind']],
+  bouton:['Sur la piste','To the track'],
+  stats:[['score',['Score','Score'],0],['essai',['Essai','Throw'],'1/3']],
+  demarrer,maj,dessiner,bas,haut,touche,preparer,
+});
+window.__javelot=()=>S;
+})();
+</script>
+</body>
+</html>

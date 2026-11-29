@@ -40,6 +40,17 @@ const seg=(a,b,c,d,e,k)=>MURS.push([a,b,c,d,e??.55,k||0]);
   for(const x of POTEAUX)seg(x,66,x,98,.4);
 })();
 const CHAMPI=[[150,175],[250,175],[200,245]];
+// Deux rampes surélevées : l'entrée au-dessus des lance-pierres, elles montent le long des côtés
+// et déposent la bille dans un couloir (N à gauche, L à droite). Chacune porte un dé dont la face
+// tourne : la réussir ajoute cette face à la main.
+const RAMPES=[
+  {x:100,y:392,pts:[[100,392],[86,310],[82,220],[94,150],[122,98],[122,80]]},
+  {x:296,y:392,pts:[[296,392],[300,310],[298,220],[290,150],[257,98],[257,80]]},
+].map(rp=>{let L=0;const cum=[0];for(let i=1;i<rp.pts.length;i++){L+=Math.hypot(rp.pts[i][0]-rp.pts[i-1][0],rp.pts[i][1]-rp.pts[i-1][1]);cum.push(L);}return{...rp,L,cum};});
+function surRampe(rp,d){let i=1;while(i<rp.cum.length-1&&rp.cum[i]<d)i++;
+  const a=rp.pts[i-1],b=rp.pts[i],u=K.clamp((d-rp.cum[i-1])/(rp.cum[i]-rp.cum[i-1]),0,1);return[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];}
+// trois cloches au fond, sous les couloirs
+const CLOCHES=[[160,126],[200,136],[240,126]];
 
 function cibles(){
   // deux rangées de trois, contre les murs de gauche et de droite : le haut reste libre pour les couloirs
@@ -49,7 +60,7 @@ function cibles(){
 function nouvelleBille(sauvee){S.billes.push({x:366,y:600,vx:0,vy:0,lance:false});if(S&&!sauvee){S.adresse=K.ent(0,3);S.tilt=false;S.mult=1;S.secousses=0;S.averti=false;S.cheminee=0;S.chemOn=true;S.chemMulti=false;}}
 function demarrer(){
   S={billes:[],reserve:2,score:0,main:[],ag:REPOS,ad:-REPOS,wg:0,wd:0,annonce:null,meilleure:null,yams:0,champi:[0,0,0],sauve:0,multi:0,g:G,sauvee:false,
-     lettres:[0,0,0,0],mult:1,multMax:1,jackpots:0,jackpot:false,versJackpot:3,averti:false,chemOn:true,chemRallume:2,chemMulti:false,chemLettre:false,ressort:0,adresse:-1,traineau:{x:200,v:70,flash:0,cd:0},secousses:0,tilt:false,lumiere:0,flashG:0};
+     lettres:[0,0,0,0],rampesDe:[K.ent(1,6),K.ent(1,6)],rampesT:0,rampes:0,derniereRampe:null,cloches:[0,0,0],clocheFlash:[0,0,0],mult:1,multMax:1,jackpots:0,jackpot:false,versJackpot:3,averti:false,chemOn:true,chemRallume:2,chemMulti:false,chemLettre:false,ressort:0,adresse:-1,traineau:{x:200,v:70,flash:0,cd:0},secousses:0,tilt:false,lumiere:0,flashG:0};
   cibles();nouvelleBille();majStats();
 }
 function majStats(){K.stat('score',S.score);K.stat('billes',S.reserve+(S.billes.length?1:0));}
@@ -104,6 +115,14 @@ function batteur(b,p,ang,w,cote){
   return heurterSegment(b,p[0],p[1],ex,ey,7,-w*ry,w*rx,.3,0);
 }
 
+function rampeFinie(i,b){
+  const f=S.rampesDe[i];S.rampes++;
+  // combo : l'autre rampe dans les 4 secondes
+  const combo=S.derniereRampe&&S.derniereRampe.i!==i&&K.temps-S.derniereRampe.t<4;
+  gagner(combo?500:150,b.x,b.y+50,combo?C.y:C.t);S.derniereRampe={i,t:K.temps};
+  K.son(combo?'yams':'bonus');if(combo){K.secoue(8);bulle(t('Combo rampes !','Ramp combo!'));S.flashG=.8;}
+  K.texte(b.x,b.y+80,String(f),C.y,22);S.rampesDe[i]=K.ent(1,6);main_(f);
+}
 function multibille(){S.billes.push({x:200,y:330,vx:K.rnd(-120,120),vy:-300,lance:true});S.multi=1;S.jackpot=true;S.versJackpot=3;}
 function main_(f){
   S.main.push(f);
@@ -134,6 +153,9 @@ function maj(dt){
   S.gPrec=gB;S.dPrec=dB;
   S.secousses=Math.max(0,S.secousses-dt/4);
   S.lumiere+=dt;S.flashG=Math.max(0,S.flashG-dt*2);
+  for(let j=0;j<3;j++)S.clocheFlash[j]=Math.max(0,S.clocheFlash[j]-dt*3);
+  // les dés des rampes changent de face régulièrement : il faut viser au bon moment
+  S.rampesT+=dt;if(S.rampesT>1.6){S.rampesT=0;S.rampesDe=S.rampesDe.map(()=>K.ent(1,6));}
   // ressort : on le tire tant qu'un doigt est posé (ou espace), on lâche pour lancer
   if(enAttente()){
     if(gaucheBas||droiteBas||ressortClavier){S.ressort=Math.min(1,S.ressort+dt*1.1);}
@@ -150,6 +172,10 @@ function maj(dt){
     for(let i=S.billes.length-1;i>=0;i--){
       const b=S.billes[i];
       if(!b.lance){b.x=366;b.y=600;continue;}
+      // sur une rampe : la bille suit le rail, puis retombe dans son couloir
+      if(b.rampe){const rp=RAMPES[b.rampe.i];b.rampe.d+=b.rampe.v*h;
+        if(b.rampe.d>=rp.L){const e=rp.pts[rp.pts.length-1];b.x=e[0];b.y=e[1];b.vx=0;b.vy=160;const i=b.rampe.i;b.rampe=null;rampeFinie(i,b);}
+        else{[b.x,b.y]=surRampe(rp,b.rampe.d);}continue;}
       if(b.cheminee>0){b.cheminee-=h;if(b.cheminee<=0){b.cheminee=-1;b.vx=K.rnd(-160,160);b.vy=210;K.son('woosh');}else continue;}
       if(b.cheminee<0&&K.dist(b.x,b.y,200,415)>40)b.cheminee=0;
       b.vy+=S.g*(1+Math.min(.4,K.temps/450))*h;
@@ -157,7 +183,18 @@ function maj(dt){
       if(b.cible!=null&&b.y<110&&b.vx<0){b.vx=K.clamp((COULOIRS[b.cible]-b.x)*9,-650,650);}
       if(b.cible!=null&&b.y>100&&b.vy>0&&b.x<330)b.cible=null;
       // une bille qui redescend dans le couloir par le haut est renvoyée vers le jeu
-      if(b.x>352&&b.y<260&&b.vy>0)b.vx=-200;b.x+=b.vx*h;b.y+=b.vy*h;
+      if(b.x>352&&b.y<260&&b.vy>0)b.vx=-200;
+      const yAv=b.y;b.x+=b.vx*h;b.y+=b.vy*h;
+      // entrée de rampe : il faut y monter avec assez d'élan, sinon la bille passe dessous
+      if(b.vy<-330&&!S.tilt)for(let i=0;i<2;i++){const rp=RAMPES[i];
+        if(yAv>rp.y&&b.y<=rp.y&&Math.abs(b.x-rp.x)<21){b.rampe={i,d:0,v:Math.max(560,Math.min(900,-b.vy))};K.son('woosh');break;}}
+      if(b.rampe)continue;
+      CLOCHES.forEach(([cx,cy],j)=>{const dx=b.x-cx,dy=b.y-cy,d=Math.hypot(dx,dy);
+        if(d<BR+10&&d>0){const nx=dx/d,ny=dy/d;b.x=cx+nx*(BR+10);b.y=cy+ny*(BR+10);const vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=1.7*vn*nx;b.vy-=1.7*vn*ny;b.vx+=nx*90;b.vy+=ny*90;}
+          S.clocheFlash[j]=1;K.note(1320+j*220,.18,'sine',.07);
+          if(!S.cloches[j]){S.cloches[j]=1;gagner(25,cx,cy+24,C.y);
+            if(S.cloches.every(Boolean)){S.cloches=[0,0,0];gagner(750,200,170,C.y);S.chemOn=true;K.son('bonus');bulle(t('Les trois cloches ! Cheminée rallumée','All three bells! Chimney relit'));}}
+          else gagner(5);}});
       for(const m of MURS)if(heurterSegment(b,m[0],m[1],m[2],m[3],2,0,0,m[4],m[5])&&m[5]){gagner(5);S.flashG=.3;K.bip(300,.05,'square',.05);}
       batteur(b,PG,S.ag,S.wg,1);
       // batteur droit : pointe vers la gauche (angle mesuré depuis la gauche)
@@ -241,6 +278,20 @@ function dessiner(c,dt){
     c.beginPath();c.moveTo(m[0],m[1]);c.lineTo(m[2],m[3]);c.stroke();}
   c.shadowBlur=0;
   if(!S)return;
+  // tablier sous les batteurs
+  c.fillStyle='#111426';c.beginPath();c.moveTo(20,650);c.lineTo(20,600);c.lineTo(96,640);c.lineTo(96,650);c.fill();
+  c.beginPath();c.moveTo(352,650);c.lineTo(352,600);c.lineTo(304,640);c.lineTo(304,650);c.fill();
+  c.font=K.police(9,900);c.textAlign='center';c.textBaseline='middle';c.fillStyle='rgba(245,200,66,.5)';c.fillText('MON YAMS',200,650);
+  // flèches lumineuses vers les rampes : elles clignotent quand le dé de la rampe va avec la main
+  RAMPES.forEach((rp,i)=>{const utile=S.main.includes(S.rampesDe[i]),on=utile?Math.floor(l*5)%2:Math.floor(l*1.5+i)%2;
+    for(let k=0;k<3;k++){const y=rp.y+58-k*14,a=on&&(2-k)<=Math.floor(l*6)%3?1:.18;
+      c.fillStyle=utile?`rgba(39,196,126,${a})`:`rgba(77,155,240,${a*.8})`;c.beginPath();c.moveTo(rp.x,y-8);c.lineTo(rp.x+9,y+3);c.lineTo(rp.x-9,y+3);c.closePath();c.fill();}});
+  // cloches
+  CLOCHES.forEach(([x,y],j)=>{const on=S.cloches[j],k=S.clocheFlash[j];
+    c.save();c.translate(x,y);c.rotate(Math.sin(l*8+j)*k*.4);
+    c.shadowColor=C.y;c.shadowBlur=on?12+k*10:4+k*14;c.fillStyle=on?C.y:'#8a7a3a';
+    c.beginPath();c.moveTo(-9,6);c.quadraticCurveTo(-8,-9,0,-10);c.quadraticCurveTo(8,-9,9,6);c.closePath();c.fill();
+    c.fillRect(-11,5,22,3);c.beginPath();c.arc(0,10,2.6,0,7);c.fill();c.shadowBlur=0;c.restore();});
   // lettres N O Ë L
   COULOIRS.forEach((x,i)=>{const on=S.lettres[i],adr=S.adresse===i&&enAttente()&&Math.floor(l*6)%2;
     c.font=K.police(15,900);c.textAlign='center';c.textBaseline='middle';
@@ -264,6 +315,18 @@ function dessiner(c,dt){
   c.shadowColor=S.multi?C.y:C.r;c.shadowBlur=8+tr_.flash*20;c.fillStyle=tr_.flash?'#ffb4a8':C.r;K.rr(c,-26,-9,52,18,8);c.fill();c.shadowBlur=0;
   c.strokeStyle=C.y;c.lineWidth=2.5;c.beginPath();c.moveTo(-24,12);c.lineTo(22,12);c.quadraticCurveTo(30,12,28,4);c.stroke();
   c.font=K.police(10,800);c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText(S.multi&&S.jackpot?'JACKPOT':'250',0,0);c.restore();
+  // rampes : plastique translucide et rails chromés, par-dessus le plateau
+  RAMPES.forEach((rp,i)=>{
+    c.lineJoin='round';c.lineCap='round';
+    c.strokeStyle='rgba(150,200,255,.12)';c.lineWidth=26;c.beginPath();rp.pts.forEach((p,k)=>k?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();
+    for(const sgn of[-1,1]){c.strokeStyle='rgba(215,232,255,.7)';c.lineWidth=2;c.shadowColor='#bcd6ff';c.shadowBlur=6;c.beginPath();
+      rp.pts.forEach((p,k)=>{const a=rp.pts[Math.max(0,k-1)],b=rp.pts[Math.min(rp.pts.length-1,k+1)],dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1,
+        x=p[0]-dy/n*12*sgn,y=p[1]+dx/n*12*sgn;k?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();}
+    c.shadowBlur=0;
+    // entrée et dé de la rampe
+    c.strokeStyle=C.t;c.lineWidth=3;c.shadowColor=C.t;c.shadowBlur=8;c.beginPath();c.arc(rp.x,rp.y,15,Math.PI*1.1,Math.PI*1.9,false);c.stroke();c.shadowBlur=0;
+    K.de(c,rp.x,rp.y-34,20,S.rampesDe[i],{eclat:S.main.includes(S.rampesDe[i])?C.g:'rgba(54,207,192,.6)'});
+    c.font=K.police(8,900);c.textAlign='center';c.fillStyle='rgba(54,207,192,.8)';c.fillText(t('RAMPE','RAMP'),rp.x,rp.y-50);});
   // batteurs
   const batt=(p,ang,cote)=>{const ex=p[0]+Math.cos(ang)*LF*cote,ey=p[1]+Math.sin(ang)*LF*cote;
     c.strokeStyle=S.tilt?'#555':C.g;c.shadowColor=C.g;c.shadowBlur=S.tilt?0:12;c.lineWidth=15;c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(ex,ey);c.stroke();c.shadowBlur=0;
@@ -308,6 +371,7 @@ K.jeu({id:'18-flipper-de-noel',case:18,W,H,
   accroche:['Un flipper de Noël, des champignons-dés et six cibles à faire tomber.','A Christmas pinball, dice bumpers and six targets to knock down.'],
   regles:[
     ['Doigt posé : tu tires le ressort, lâche pour lancer. Ensuite, chaque moitié de l\'écran actionne son batteur. Coup de doigt vers le haut : secousse, gare au TILT.','Finger down pulls the plunger, release to launch. Then each half of the screen flips its side. Flick up to nudge, beware of TILT.'],
+    ['Les deux rampes portent un dé dont la face tourne : monte-les avec élan pour l\'ajouter à ta main. Les deux d\'affilée : combo. Les trois cloches du fond rallument la cheminée.','Both ramps carry a die whose face keeps changing: shoot them with speed to add it to your hand. Both in a row: combo. The three bells at the back relight the chimney.'],
     ['Les cibles-dés sur les côtés remplissent ta main de cinq faces (dix fois ses points du Yams) ; celles qui l\'améliorent brillent. Carré ou yams : multibille et jackpot sur le traîneau.','The dice targets on the sides fill your five-face hand (ten times its Yams points); the ones that help it glow. Four of a kind or yams: multiball and a jackpot on the sleigh.'],
     ['Vise la cheminée allumée du sapin : 300 points, une lettre une fois sur deux, et le multibille au troisième passage. Elle se rallume avec un champignon ou deux cibles.','Aim for the lit chimney in the tree: 300 points, a letter every other time, and multiball on the third. A bumper or two targets relight it.'],
     ['Allume N O Ë L en haut (les batteurs font tourner les lettres) : multiplicateur jusqu\'à ×5. Lettre verte au lancement : dose le ressort (faible L, fort N) pour le tir d\'adresse, +500. Les lettres restent d\'une bille à l\'autre.','Light N O Ë L at the top (the flippers rotate the letters): multiplier up to ×5. Green letter at launch: set the plunger power (soft L, hard N) for the skill shot, +500. Letters stay lit between balls.']],

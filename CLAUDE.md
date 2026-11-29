@@ -178,7 +178,7 @@ ni un pseudo changé à chaque tentative (pas de système de compte). Pour ferme
 
 Cache nommé `yams-vN`. **Toujours bumper le numéro** à chaque déploiement
 significatif pour forcer l'invalidation du cache sur tous les appareils.
-Numéro actuel en production : `yams-v50` (la prochaine mise en ligne passera à `yams-v51`).
+Numéro actuel en production : `yams-v51` (la prochaine mise en ligne passera à `yams-v52`).
 
 ## Workflow Git
 
@@ -389,21 +389,32 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   si plus de dés), particules, record local (`yams_avent_jeu_<id>`), pause automatique, partage.
   Chaque jeu : `K.jeu({id, case, titre, accroche, regles, stats, demarrer, maj, dessiner, bas, glisse, haut,
   touche, relache, zone})` et un accès de test `window.__<nom>()`. **Affectation du 2026-11-27** (décision de Clément) :
-  1 Tir aux dés (traduit en anglais ce jour-là), 2 Dé-Tan (français seulement), 3 Fusion, 4 Blizzard,
+  1 Tir aux dés (traduit en anglais ce jour-là), 2 Dé-Tan (français seulement), 3 Fusion, 4 Le métro des dés (gestion de réseau : stations en dés qui apparaissent peu
+  à peu, passagers mini-dés, lignes tracées au doigt, correspondances, renfort chaque semaine ; remplace Blizzard le
+  2026-11-28),
   9 La descente du Père Noël (slalom créé le 2026-11-27 : portes et série, fourches à dés pour la main de Yams,
-  tremplins et salto, hotte de 3 cadeaux), 11 Le Grand Prix du pôle Nord (circuit vu de dessus, 3 tours contre 3 pilotes,
+  tremplins et salto, hotte de 3 cadeaux), 10 Le lancer du sucre d'orge (lancer de javelot : élan en tapant gauche-droite sans vitesse
+  maximale, timing à la ligne, angle parfait à 40°, trois essais, dés des zones de 10 m en bonus ; remplace Snake dés le
+  2026-11-28), 11 Le Grand Prix du pôle Nord (circuit vu de dessus, 3 tours contre 3 pilotes,
   gauche ou droite de l'écran pour tourner, dés sur la piste qui donnent un turbo ; remplace Livraison express,
   écartée à la demande de Clément qui préférait un circuit), 13 Le vélo des neiges (collines vues de côté, doigt posé pour peser, levé pour
   décoller, réceptions parfaites, chalets qui rajoutent du temps), 14 Tape le lutin (taupe dans 9 cheminées,
-  le Grinch fait perdre des points, déguisé en lutin après 25 s), tous trois créés le 2026-11-27, 20 Dé roulant ;
-  Lancer du yéti, La pince à cadeaux, Bille & dés, Air hockey de dés, Coup franc, Invasion de dés et Livraison express écartés, rangés dans `advent-games-ecartes/` (exclu du déploiement).
+  le Grinch fait perdre des points, déguisé en lutin après 25 s), tous trois créés le 2026-11-27, 19 Opération Cadeau (tir à la lunette : le Père Noël en embuscade livre les cadeaux dans
+  les fenêtres, chaussettes et cheminées, au bon moment et contre le vent, avant la fin de la nuit et sans réveiller les
+  enfants ; remplace le Démineur de Noël le 2026-11-28), 20 La nuit des lutins zombies (survie : le Père Noël tient la place face à des vagues de
+  lutins zombies, tir automatique, joystick sous le doigt, chaque figure du Yams donne un pouvoir ; remplace Dé roulant
+  le 2026-11-28, que Clément ne comprenait pas), 23 L'awalé du lutin (awalé, variante abapa, contre l'ordinateur qui voit 3 coups ;
+  apprentissage intégré : un toucher montre le trajet et la prise, un second joue, panneau d'explication ; remplace
+  Pluie de dés le 2026-11-28), 24 Traîneaux en approche (contrôle aérien de Noël créé le 2026-11-28 : on trace la route de
+  chaque traîneau jusqu'à la piste de sa couleur, deux traîneaux qui se touchent arrêtent la tournée) ;
+  Lancer du yéti, La pince à cadeaux, Bille & dés, Air hockey de dés, Coup franc, Invasion de dés, Livraison express, La Cascade, Dé roulant, Pluie de dés, Blizzard, Démineur de Noël et Snake dés écartés, rangés dans `advent-games-ecartes/` (exclu du déploiement).
   Le numéro de case d'un jeu vient de `?case=` (le préfixe du fichier n'est qu'un repère).
   **Pas de point en fin de ligne** dans les règles en liste des jeux (demande de Clément, « ça fait IA ») : le kit
   les retire à l'affichage, les quatre jeux hors kit sont écrits sans. Autres cases : 5 Casse dés,
-  6 Dé glisse, 7 Dés tranchés, 8 Dés croqués, 10 Snake dés, 12 La tour,
+  6 Dé glisse, 7 Dés tranchés, 8 Dés croqués, 12 La tour,
   15 Dés runner, 16 Jingle dés (Jingle Bells, domaine public), 17 Jetpack
-  Yams, 18 Flipper de Noël, 19 Démineur de Noël (grilles garanties sans devinette par un petit solveur),
-  21 Coup d'œil, 22 Le 100 m des dés, 23 Pluie de dés (mécanique de blocs qui tombent),
+  Yams, 18 Flipper de Noël, 
+  21 Coup d'œil, 22 Le 100 m des dés, 
   (25 Le roi du gobelet, écarté avec la case 25). `K.main()` : une figure passe toujours avant la somme des dés.
   **Règle du jour** : l'accueil affiche un résumé court (`aventResume()` : modes, colonnes, lignes), la règle
   complète (`regle`, composée de `REGLES_MODES` et `REGLES_COLS` dans l'ordre de la grille, plus les suites)
@@ -425,7 +436,7 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   (`p_pseudo`) et, dans `p_meta`, l'identifiant du jeu et `AVENT_JEUX_V`. La nouvelle version de
   `advent_finish` (fin de `sql/avent.sql`) a été exécutée le 2026-11-23 ; si elle manquait, le site
   renverrait le score sans prénom.
-  Les cases 1 à 3 et 24 gardent leurs anciens jeux, hors socle.
+  Les cases 1 à 3 gardent leurs anciens jeux, hors socle.
 - **Base, exécutée le 2026-11-23** (migration `calendrier_avent_2026`, `sql/avent.sql`) : tables
   `advent_cases` (25 cases) et `advent_runs`, RLS sans politique, fonctions `advent_today`,
   `advent_case`, `advent_start`, `advent_finish`, `advent_board`. Un défi par prénom et par case ;
@@ -434,6 +445,14 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   blocage hors production. Les règles des cases sont dans avent.js, donc lisibles d'avance.
 
 ## Version actuelle
+
+**1.16.2** — mise en ligne le 2026-11-29 (numéro choisi par Clément). Six nouveaux mini-jeux, chacun validé à 8/10
+par un agent testeur : 4 Le métro des dés, 10 Le lancer du sucre d'orge, 19 Opération Cadeau, 20 La nuit des lutins
+zombies, 23 L'awalé du lutin, 24 Traîneaux en approche (voir « Calendrier de l'avent »). Flipper (case 18) : deux
+rampes, trois cloches, flèches et tablier (non repassé par un testeur). Prénom obligatoire au premier « Jouer ! »
+(option « Jouer sans prénom » retirée), prénom en gris discret en haut à gauche. Lancer bonus en doré brillant,
+cadeau qui s'ouvre sous le score en fin de Défi. Règles des mini-jeux sans point final. Métro : on peut faire passer
+une ligne par une nouvelle station en appuyant entre deux stations.
 
 **1.16.0** — description du Défi sur l'accueil sans redite : les colonnes n'y figurent qu'une fois, en symboles colorés
 comme les en-têtes de la grille (`colsSymboles()`, classes `.dsym-<colonne>`), suivies de « avec paire et brelan » ou
@@ -678,8 +697,8 @@ modules (tout le JS est en scope global), pas d'outil de minification/build.
 
 - **Prénom (2026-11-27, demande de Clément)** : plus de champ de saisie sur l'accueil. Le prénom s'affiche en petit en
   haut à gauche (`#ss-prenom`, pointillés et « Ton prénom » quand il est inconnu) ; le toucher ouvre la fenêtre `#mprenom`
-  pour le changer. Un nouveau joueur sans prénom la voit en touchant « Jouer ! » (`onGo()`), avec « Jouer sans prénom »
-  (une fois par visite, `prenomRefuse`). Les champs `#mn0`, `#dname-daily`, `#pname-parcours` restent dans la page,
+  pour le changer. Un nouveau joueur sans prénom la voit en touchant « Jouer ! » (`onGo()`) : le prénom est
+  obligatoire pour jouer (option « Jouer sans prénom » retirée le 2026-11-28, demande de Clément). Les champs `#mn0`, `#dname-daily`, `#pname-parcours` restent dans la page,
   masqués et remplis par `majPrenom()`, parce que le reste du code les lit encore. « Joueur » ou « Player » compte comme inconnu.
 
 - Bandeau déroulant de stats et slogan retirés en 1.11.0, remplacés sous le logo par `.ss-stats` (Joueurs, Parties aujourd'hui)

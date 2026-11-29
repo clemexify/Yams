@@ -12,17 +12,17 @@ const AT=a=>Array.isArray(a)?(EN?a[1]:a[0]):a;
 // ── Les mini-jeux, attachés à leur case ──
 const AVENT_JEUX={
   1:{f:'01-tir-aux-des',nom:['Tir aux dés','Dice Shooting']},2:{f:'02-de-tan',nom:'Dé-Tan'},3:{f:'03-fusion',nom:'Fusion'},
-  4:{f:'04-blizzard',nom:['Blizzard','Blizzard']},5:{f:'05-casse-des',nom:['Casse dés','Dice Breaker']},
+  4:{f:'04-metro-des-des',nom:['Le métro des dés','Dice Metro']},5:{f:'05-casse-des',nom:['Casse dés','Dice Breaker']},
   6:{f:'06-de-glisse',nom:['Dé glisse','Dice Slide']},7:{f:'07-des-tranches',nom:['Dés tranchés','Dice Slicer']},
   8:{f:'08-des-croques',nom:['Dés croqués','Dice Muncher']},9:{f:'09-descente-du-pere-noel',nom:['La descente du Père Noël','Santa\'s Downhill']},
-  10:{f:'10-snake-des',nom:['Snake dés','Dice Snake']},11:{f:'11-grand-prix',nom:['Le Grand Prix du pôle Nord','North Pole Grand Prix']},
+  10:{f:'10-lancer-du-sucre-d-orge',nom:['Le lancer du sucre d\'orge','Candy Cane Throw']},11:{f:'11-grand-prix',nom:['Le Grand Prix du pôle Nord','North Pole Grand Prix']},
   12:{f:'12-la-tour',nom:['La tour','The Tower']},13:{f:'13-velo-des-neiges',nom:['Le vélo des neiges','Snow Bike']},
   14:{f:'14-tape-le-lutin',nom:['Tape le lutin','Whack the Elf']},15:{f:'15-des-runner',nom:['Dés runner','Dice Runner']},
   16:{f:'16-jingle-des',nom:['Jingle dés','Jingle Dice']},17:{f:'17-jetpack-yams',nom:['Jetpack Yams','Jetpack Yams']},
-  18:{f:'18-flipper-de-noel',nom:['Flipper de Noël','Christmas Pinball']},19:{f:'19-demineur-de-noel',nom:['Démineur de Noël','Christmas Minesweeper']},
-  20:{f:'20-de-roulant',nom:['Dé roulant','Rolling Die']},21:{f:'21-coup-d-oeil',nom:['Coup d\'œil','Quick Eye']},
-  22:{f:'22-le-100-m',nom:['Le 100 m des dés','The Dice 100 m']},23:{f:'23-pluie-de-des',nom:['Pluie de dés','Dice Rain']},
-  24:{f:'24-la-cascade',nom:['La Cascade','The Cascade']},
+  18:{f:'18-flipper-de-noel',nom:['Flipper de Noël','Christmas Pinball']},19:{f:'19-operation-cadeau',nom:['Opération Cadeau','Operation Gift']},
+  20:{f:'20-lutins-zombies',nom:['La nuit des lutins zombies','Night of the Zombie Elves']},21:{f:'21-coup-d-oeil',nom:['Coup d\'œil','Quick Eye']},
+  22:{f:'22-le-100-m',nom:['Le 100 m des dés','The Dice 100 m']},23:{f:'23-awale',nom:['L\'awalé du lutin','The Elf\'s Awale']},
+  24:{f:'24-traineaux-en-approche',nom:['Traîneaux en approche','Sleighs Inbound']},
 };
 
 // ── Le programme des grilles de Yams de décembre (validé avec Clément le 2026-11-26) ──
