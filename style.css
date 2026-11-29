@@ -489,6 +489,32 @@ tr.rgr td{padding-top:4px;padding-bottom:3px}
 .sh-date{font-size:var(--f1);color:var(--mu);flex-shrink:0}
 .sh-grid-btn{background:var(--s3);border:1px solid var(--br2);border-radius:var(--r1);color:var(--mu);font-size:var(--f3);padding:3px 7px;flex-shrink:0}
 .sh-empty{font-size:var(--f3);color:var(--mu);text-align:center;margin-top:40px}
+/* Décembre : Défi et mini-jeu de la case côte à côte (empilés sous 340 px) */
+.lb-duo{width:100%;max-width:420px}
+.lb-duo.actif{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+.lb-col[hidden]{display:none}
+.lb-duo.actif .lb-col{background:var(--s1);border:1px solid var(--br);border-radius:var(--r2);padding:8px 8px 10px;min-width:0}
+.lb-duo.actif .lb-jeu{border-color:rgba(245,200,66,.45)}
+.lb-t{display:flex;flex-direction:column;gap:1px;margin:0 2px 6px;font-size:var(--f1);font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--g)}
+.lb-t small{font-size:var(--f1);font-weight:600;letter-spacing:0;text-transform:none;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-t-jeu{color:var(--y);flex-direction:row;align-items:center;justify-content:space-between;gap:4px}
+.lb-t-jeu span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-jouer{flex-shrink:0;background:var(--y);color:#2a1d00;border:0;border-radius:var(--rp);padding:3px 8px;font-size:var(--f1);font-weight:800;font-family:inherit;text-transform:none;letter-spacing:0}
+.lb-verrou{font-size:var(--f1);color:var(--mu);margin:-2px 2px 6px}
+.lb-r{display:flex;align-items:center;gap:6px;padding:5px 4px;border-radius:var(--r1);font-size:var(--f2)}
+.lb-r.moi{background:rgba(39,196,126,.14)}
+.lb-rg{width:16px;flex-shrink:0;text-align:center;color:var(--mu);font-weight:700}
+.lb-r.or .lb-rg{color:var(--y)}
+.lb-nm{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-sc{font-weight:800;color:var(--gl);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb-r.or .lb-sc{color:var(--y)}
+.lb-sc i{font-style:normal;color:var(--y);font-size:10px;margin-left:2px}
+.lb-sep{border-top:1px dashed var(--br2);margin:4px 2px}
+.lb-tout{display:block;margin:6px auto 0;background:none;border:0;color:var(--mu2);font-size:var(--f1);font-weight:700;font-family:inherit}
+.lb-note{font-size:10px;color:var(--mu);margin:6px 2px 0}
+.lb-vide{margin:14px 0;font-size:var(--f1)}
+.lb-duo:not(.actif) .lb-col{border:0;background:none;padding:0}
+@media(max-width:339px){.lb-duo.actif{grid-template-columns:1fr}}
 .sh-tabs{display:flex;gap:6px;background:var(--s2);padding:4px;border-radius:var(--r2);width:100%;max-width:310px;flex-shrink:0}
 .sh-tab{flex:1;padding:7px 4px;border-radius:var(--r1);font-size:var(--f2);font-weight:700;color:var(--mu);background:none;transition:.15s}
 .sh-tab.on{background:var(--bg);color:var(--tx);box-shadow:var(--sh3)}

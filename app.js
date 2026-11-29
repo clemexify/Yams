@@ -2348,8 +2348,8 @@ function showDefiTab(){
     <div class="sd-myscore">${tr('Mon score : ','My score: ')}<strong id="sh-d-my-score">·</strong><span id="sh-d-date" style="margin-left:8px;color:var(--mu);font-size:12px;font-weight:400"></span></div>
     <div class="sd-mode" id="sh-d-mode"></div>
     <div class="dhist" id="sh-d-history"></div>
-    <div id="sh-d-list"><div class="sh-empty">${T_CHARGE}</div></div>`;
-  loadDailyLB(getDailyDateStr());
+    <div class="lb-duo" id="sh-d-duo"><div class="lb-col" id="sh-d-col-defi"><div id="sh-d-list"><div class="sh-empty">${T_CHARGE}</div></div></div><div class="lb-col lb-jeu" id="sh-d-col-jeu" hidden></div></div>`;
+  lbPlein=null;loadDailyLB(getDailyDateStr());
 }
 function showBoardGrid(i){
   const e=boardEntries[i];if(!e||!e.grid)return;
@@ -2830,8 +2830,31 @@ function friseDefilante(el,defil,auDefilement){
   el.onwheel=e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){el.scrollLeft+=e.deltaY;e.preventDefault();}};
   maj();
 }
+// Décembre : le classement du Défi et celui du mini-jeu de la case, côte à côte (top 5 chacun,
+// ta ligne en dessous, « Tout voir » pour déplier une colonne sur toute la largeur)
+let lbPlein=null,lbDate=null;
+const lbCase=d=>{const m=/^2026-12-(\d\d)$/.exec(d||'');const n=m?+m[1]:0;return n&&typeof AVENT_CASES!=='undefined'&&AVENT_CASES[n]?.jeu?n:0;};
+function lbLigne(rang,pseudo,score,moi,etoile){
+  return`<div class="lb-r${moi?' moi':''}${rang===1?' or':''}"><span class="lb-rg">${rang}</span><span class="lb-nm">${escapeHtml(pseudo)}</span><span class="lb-sc">${score}${etoile?'<i>★</i>':''}</span></div>`;}
+function lbDeplier(col){lbPlein=lbPlein===col?null:col;loadDailyLB(lbDate);}
+async function lbJeu(n,duo){
+  const el=document.getElementById('sh-d-col-jeu');if(!el)return;
+  const cfg=AVENT_CASES[n],nom=AT(cfg.jeu.nom);
+  const ouvert=typeof aventCaseOuverte==='function'&&aventCaseOuverte(n)&&aventJeuOuvert(n);
+  const tete=`<div class="lb-t lb-t-jeu"><span>🎁 ${escapeHtml(nom)}</span>${ouvert?`<button type="button" class="lb-jouer" onclick="ouvrirAvent(${n});aventJouerJeu(${n})">${tr('Jouer','Play')} ▸</button>`:''}</div>`+
+    (ouvert?'':`<div class="lb-verrou">${tr('Termine le Défi pour jouer','Finish the Daily to play')}</div>`);
+  el.innerHTML=tete+'<div class="sh-empty lb-vide">'+T_CHARGE+'</div>';
+  let rows=[];try{const r=await fetch(`${SB_URL}/rpc/advent_board`,{method:'POST',headers:SB_HDR,body:JSON.stringify({p_num:n,p_kind:'jeu',p_limit:200})});rows=r.ok?await r.json():[];}catch(e){}
+  if(!Array.isArray(rows))rows=[];
+  const moi=(localStorage.getItem(PLAYER_NAME_KEY)||'').toLowerCase(),iMoi=moi?rows.findIndex(x=>String(x.pseudo).toLowerCase()===moi):-1;
+  const vus=duo?rows.slice(0,5):rows.slice(0,50);
+  el.innerHTML=tete+(vus.length?vus.map((x,i)=>lbLigne(i+1,x.pseudo,x.score,i===iMoi,x.jour_j)).join(''):`<div class="sh-empty lb-vide">${tr('Personne pour l\'instant','Nobody yet')}</div>`)+
+    (iMoi>=vus.length?`<div class="lb-sep"></div>`+lbLigne(iMoi+1,rows[iMoi].pseudo,rows[iMoi].score,true,rows[iMoi].jour_j):'')+
+    (rows.length>5||!duo?`<button type="button" class="lb-tout" onclick="lbDeplier('jeu')">${duo?tr('Tout voir','See all')+' ▾':'◂ '+tr('Retour','Back')}</button>`:'')+
+    (rows.some(x=>x.jour_j)?`<div class="lb-note">★ ${tr('joué le jour de la case','played on the door\'s day')}</div>`:'');
+}
 async function loadDailyLB(dateStr){
-  const pfx=_lbPrefix;
+  const pfx=_lbPrefix;lbDate=dateStr;
   const todayStr=getDailyDateStr();const isToday=dateStr===todayStr;
   const dateEl=document.getElementById(pfx+'-date');
   if(dateEl){const[a,m,j]=dateStr.split('-');dateEl.textContent=EN?`${m}/${j}/${a}`:`${j}/${m}/${a}`;}
@@ -2847,15 +2870,26 @@ async function loadDailyLB(dateStr){
   const listEl=document.getElementById(pfx+'-list');
   if(listEl)listEl.innerHTML='<div class="sh-empty">'+T_CHARGE+'</div>';
   try{
-    const r=await fetch(`${SB_URL}/daily_scores?select=pseudo,score,created_at&date=eq.${dateStr}&order=score.desc&limit=10`,{headers:SB_HDR});
+    const r=await fetch(`${SB_URL}/daily_scores?select=pseudo,score,created_at&date=eq.${dateStr}&order=score.desc&limit=300`,{headers:SB_HDR});
     const entries=r.ok?await r.json():[];
     const myPseudo=localStorage.getItem(PLAYER_NAME_KEY)||localStorage.getItem(DAILY_PSEUDO_KEY)||'';
     const myEntry=myPseudo?entries.find(e=>e.pseudo===myPseudo):null;
     const myScore=isToday?(ds?.score??myEntry?.score??null):(myEntry?.score??null);
     if(myScoreEl)myScoreEl.textContent=myScore!=null?myScore+' pts':'·';
+    // décembre, onglet Défi : les deux classements côte à côte
+    const n=pfx==='sh-d'?lbCase(dateStr):0,duoEl=document.getElementById('sh-d-duo'),colJeu=document.getElementById('sh-d-col-jeu'),colDefi=document.getElementById('sh-d-col-defi');
+    if(duoEl){duoEl.classList.toggle('actif',!!n&&!lbPlein);if(colJeu)colJeu.hidden=!n||lbPlein==='defi';if(colDefi)colDefi.hidden=!!n&&lbPlein==='jeu';}
+    if(n){
+      if(lbPlein!=='jeu'&&listEl){const duo=!lbPlein,iMoi=myPseudo?entries.findIndex(e=>e.pseudo===myPseudo):-1,vus=duo?entries.slice(0,5):entries.slice(0,50);
+        listEl.innerHTML=`<div class="lb-t lb-t-defi"><span>${tr('Grille du jour','Daily grid')}</span><small>${escapeHtml(getDailyVariantForDate(dateStr).name)}</small></div>`+
+          (vus.length?vus.map((e,i)=>lbLigne(i+1,e.pseudo,e.score,i===iMoi,false)).join(''):`<div class="sh-empty lb-vide">${tr('Aucun score publié ce jour.','No scores posted that day.')}</div>`)+
+          (iMoi>=vus.length?`<div class="lb-sep"></div>`+lbLigne(iMoi+1,entries[iMoi].pseudo,entries[iMoi].score,true,false):'')+
+          (entries.length>5||!duo?`<button type="button" class="lb-tout" onclick="lbDeplier('defi')">${duo?tr('Tout voir','See all')+' ▾':'◂ '+tr('Retour','Back')}</button>`:'');}
+      if(lbPlein!=='defi')lbJeu(n,!lbPlein);
+      return;}
     const medals=['🥇','🥈','🥉'];
     if(listEl)listEl.innerHTML=entries.length
-      ?entries.map((e,i)=>{
+      ?entries.slice(0,10).map((e,i)=>{
           const isMe=myPseudo&&e.pseudo===myPseudo&&e.score===myScore;
           const time=new Date(e.created_at).toLocaleTimeString(LOCALE,{hour:'2-digit',minute:'2-digit'});
           return`<div class="sh-row${i===0?' gold':''}${isMe?' sd-me':''}">

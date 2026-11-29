@@ -178,7 +178,7 @@ ni un pseudo changé à chaque tentative (pas de système de compte). Pour ferme
 
 Cache nommé `yams-vN`. **Toujours bumper le numéro** à chaque déploiement
 significatif pour forcer l'invalidation du cache sur tous les appareils.
-Numéro actuel en production : `yams-v51` (la prochaine mise en ligne passera à `yams-v52`).
+Numéro actuel en production : `yams-v52` (la prochaine mise en ligne passera à `yams-v53`).
 
 ## Workflow Git
 
@@ -445,6 +445,12 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   blocage hors production. Les règles des cases sont dans avent.js, donc lisibles d'avance.
 
 ## Version actuelle
+
+**1.16.3** — Classements, onglet Défi : les jours de décembre qui ont une case, le classement de la grille du jour
+et celui du mini-jeu de la case côte à côte (top 5 chacun, ta ligne et ton rang en dessous, « Tout voir » qui déplie
+une colonne sur toute la largeur, bouton « Jouer » si le mini-jeu est débloqué, ★ sur les scores faits le jour même).
+Empilés sous 340 px. Hors décembre, rien ne change. Lecture par `advent_board` (aucune modification de la base).
+`loadDailyLB()` lit désormais jusqu'à 300 scores du jour pour donner ton rang. Mise en ligne le 2026-11-29.
 
 **1.16.2** — mise en ligne le 2026-11-29 (numéro choisi par Clément). Six nouveaux mini-jeux, chacun validé à 8/10
 par un agent testeur : 4 Le métro des dés, 10 Le lancer du sucre d'orge, 19 Opération Cadeau, 20 La nuit des lutins
@@ -942,10 +948,6 @@ Aucune police externe. Uniquement des piles système :
 Résultat : SF Pro sur Apple, Segoe UI sur Windows, Roboto sur Android.
 
 ## À faire (idées en attente)
-
-- **Classement du jour des mini-jeux dans la page Classements** (demande de Clément le 2026-11-27) : aujourd'hui le
-  classement d'une case n'est visible qu'en fin de mini-jeu (rang et podium) et sur sa fiche dans le calendrier. Trouver
-  comment le restituer dans les Classements (onglet Noël ? ligne sous le Défi du jour ?), en lisant `advent_board`.
 
 - **Suites de la version anglaise** : traduire `/regles` et les deux pages de grilles, produire
   des PDF de grilles en anglais (`modele.html` paramétrable), puis faire connaître `/en` (Reddit
