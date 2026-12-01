@@ -446,6 +446,11 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
 
 ## Version actuelle
 
+**1.16.6** — (2026-12-01) pilotage uniquement : plus aucune limite d'affichage (tous les joueurs dans « Jouées » et
+« Publications », tous les scores du Défi, « Scores Solo du jour » recalculés sur la page au lieu du top 5 de
+`get_dashboard_day`, classements complets de la case du jour) ni de lecture (requêtes de la journée par `fetchAll`).
+Prénoms échappés dans ces pavés.
+
 **1.16.5** — (2026-12-01) Classements, onglet Défi de décembre : les deux colonnes (grille et mini-jeu) affichent tout
 le classement, sans « Tout voir ». Pilotage : le pavé « Lancées par joueur » devient « Jouées par joueur », lancées ou
 terminées : pour chaque joueur et chaque mode (Solo, Défi, Mont Yams), le plus grand du nombre de lancements

@@ -270,9 +270,9 @@ function kpi(val,lbl,cls){return`<div class="kpi"><div class="kpi-val ${cls}">${
 
 function barList(entries,cls,maxVal){
   if(!entries.length)return'<div class="empty">Aucune donnée</div>';
-  return entries.slice(0,8).map(([lbl,val])=>`
+  return entries.map(([lbl,val])=>`
     <div class="bar-row">
-      <div class="bar-lbl" title="${lbl}">${lbl||'?'}</div>
+      <div class="bar-lbl" title="${esc(lbl)}">${esc(lbl||'?')}</div>
       <div class="bar-track"><div class="bar-fill ${cls}" style="width:${Math.round(val/maxVal*100)}%"></div></div>
       <div class="bar-val">${val}</div>
     </div>`).join('');
@@ -344,16 +344,16 @@ function renderDetail(data,el,mont){
       <div class="bar-val">${v}</div>
     </div>`).join('');
 
-  const tops=data.top_scores||[];
-  const medals=['🥇','🥈','🥉','4.','5.'];
+  const tops=(window.scoresDuJour||data.top_scores||[]).slice().sort((a,b)=>b.score-a.score);
+  const medals=['🥇','🥈','🥉'];
   const topsHtml=tops.length?`<table>
     <tr><th>Joueur</th><th style="text-align:right">Score</th></tr>
-    ${tops.map((t,i)=>`<tr><td>${medals[i]} ${t.pseudo}</td><td class="pts">${t.score}</td></tr>`).join('')}
+    ${tops.map((t,i)=>`<tr><td>${medals[i]||(i+1)+'.'} ${esc(t.pseudo)}</td><td class="pts">${t.score}</td></tr>`).join('')}
     </table>`:'<div class="empty">Aucun score publié</div>';
 
   const bd=data.best_daily;
   const bdHtml=bd
-    ?`<div style="text-align:center;padding:12px 0"><div style="font-size:24px;font-weight:800;color:#f5c842">${bd.score}</div><div style="font-size:11px;color:#7f7a96;margin-top:4px">${bd.pseudo}</div><div style="font-size:10px;color:#555;margin-top:2px">meilleur défi</div></div>`
+    ?`<div style="text-align:center;padding:12px 0"><div style="font-size:24px;font-weight:800;color:#f5c842">${bd.score}</div><div style="font-size:11px;color:#7f7a96;margin-top:4px">${esc(bd.pseudo)}</div><div style="font-size:10px;color:#555;margin-top:2px">meilleur défi</div></div>`
     :'<div class="empty" style="text-align:center;padding:16px 0">Aucun défi</div>';
 
   el.innerHTML=`
@@ -361,7 +361,7 @@ function renderDetail(data,el,mont){
       <div class="card-title">Modes</div>${modeHtml||'<div class="empty">·</div>'}
       <div style="margin-top:14px"><div class="card-title">Colonnes</div>${colHtml||'<div class="empty">·</div>'}</div>
     </div>
-    <div class="card"><div class="card-title">Top scores</div>${topsHtml}</div>
+    <div class="card"><div class="card-title">Scores Solo du jour</div>${topsHtml}</div>
     <div class="card"><div class="card-title">Meilleur défi</div>${bdHtml}</div>
     <div class="card" style="grid-column:1/-1"><div class="card-title">Mont Yams</div>${renderMont(mont.ev,mont.pub)}</div>`;
 }
@@ -387,9 +387,9 @@ async function renderPseudoCards(events,scores,parcours,daily,startUtc){
 
   // Défi du jour
   const defiHtml=daily.length
-    ?daily.slice(0,10).map(d=>`
+    ?daily.map(d=>`
       <div class="bar-row">
-        <div class="bar-lbl" title="${d.pseudo}">${d.pseudo||'?'}</div>
+        <div class="bar-lbl" title="${esc(d.pseudo)}">${esc(d.pseudo||'?')}</div>
         <div style="flex:1"></div>
         <div class="bar-val" style="color:#f5c842;font-weight:700;min-width:50px;text-align:right">${d.score} pts</div>
       </div>`).join('')
@@ -589,11 +589,11 @@ async function renderAventJour(){
     el.innerHTML=`<div class="empty">Pas de case le ${fmtDate(d)}. Choisis un jour du 1er au 24 décembre dans la frise des dates.</div>`;return;}
   const n=+d.slice(8),c=parCase[n]||{},def=(defiJour[d]||[]).slice().sort((a,b)=>b.score-a.score);
   document.getElementById('av-jour-titre').textContent=`Case ${n} · ${avGrille(n)}`;
-  const board=await rpc('advent_board',{p_num:n,p_kind:'jeu',p_limit:5}).catch(()=>[]);
+  const board=await rpc('advent_board',{p_num:n,p_kind:'jeu',p_limit:500}).catch(()=>[]);
   const ligne=(a,b)=>`<div class="av-l"><span>${a}</span><b>${b}</b></div>`;
   el.innerHTML=
     `<div class="av-h">Défi de Noël</div>`+ligne('Parties publiées',def.length)+
-    (def.slice(0,3).map((r,i)=>ligne(`${i+1}. ${esc(r.pseudo)}`,r.score)).join('')||'')+
+    (def.map((r,i)=>ligne(`${i+1}. ${esc(r.pseudo)}`,r.score)).join('')||'')+
     `<div class="av-h">Mini-jeu : ${esc(avJeu(n))}</div>`+
     ligne('Fiches ouvertes',compte['avent_fiche:'+n]||0)+ligne('Lancés',c.lances||0)+ligne('Terminés',c.termines||0)+
     ligne('Joueurs',c.joueurs||0)+ligne('Le jour même',c.jour_j||0)+ligne('Score moyen',c.moyenne??'·')+
@@ -639,14 +639,16 @@ async function loadDayData(){
   const [selData,prevData,events,scores,parcours,daily,montEv,montPub]=await Promise.all([
     rpc('get_dashboard_day',{p_date:selectedDate}),
     rpc('get_dashboard_day',{p_date:prev}),
-    fetch(`${SB_URL}/events?select=pseudo,mode,nb_cols&type=eq.game_start&ts=gte.${su}&ts=lt.${eu}&limit=500`,{headers:HDR}).then(r=>r.json()),
-    fetch(`${SB_URL}/scores?select=pseudo,score&created_at=gte.${su}&created_at=lt.${eu}&limit=500`,{headers:HDR}).then(r=>r.json()),
-    fetch(`${SB_URL}/parcours_scores?select=pseudo,score&created_at=gte.${su}&created_at=lt.${eu}&limit=500`,{headers:HDR}).then(r=>r.json()),
-    fetch(`${SB_URL}/daily_scores?select=pseudo,score&date=eq.${selectedDate}&order=score.desc&limit=100`,{headers:HDR}).then(r=>r.json()),
-    fetch(`${SB_URL}/events?select=type,level_id,pseudo&level_id=like.mont-*&ts=gte.${su}&ts=lt.${eu}&limit=1000`,{headers:HDR}).then(r=>r.json()).catch(()=>[]),
-    fetch(`${SB_URL}/parcours_scores?select=level_id,pseudo,score&level_id=like.mont-*&created_at=gte.${su}&created_at=lt.${eu}&limit=1000`,{headers:HDR}).then(r=>r.json()).catch(()=>[]),
+    // toutes les lignes de la journée, par pages de 1000 (plus aucun plafond silencieux)
+    fetchAll(`${SB_URL}/events?select=pseudo,mode,nb_cols&type=eq.game_start&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`),
+    fetchAll(`${SB_URL}/scores?select=pseudo,score&created_at=gte.${su}&created_at=lt.${eu}&order=created_at.asc`),
+    fetchAll(`${SB_URL}/parcours_scores?select=pseudo,score&created_at=gte.${su}&created_at=lt.${eu}&order=created_at.asc`),
+    fetchAll(`${SB_URL}/daily_scores?select=pseudo,score&date=eq.${selectedDate}&order=score.desc`),
+    fetchAll(`${SB_URL}/events?select=type,level_id,pseudo&level_id=like.mont-*&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`).catch(()=>[]),
+    fetchAll(`${SB_URL}/parcours_scores?select=level_id,pseudo,score&level_id=like.mont-*&created_at=gte.${su}&created_at=lt.${eu}&order=created_at.asc`).catch(()=>[]),
   ]);
 
+  window.scoresDuJour=Array.isArray(scores)?scores:[];
   renderKpis(selData,document.getElementById('sel-kpis'));
   renderKpis(prevData,document.getElementById('prev-kpis'));
   await renderPseudoCards(
