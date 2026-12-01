@@ -178,7 +178,7 @@ ni un pseudo changé à chaque tentative (pas de système de compte). Pour ferme
 
 Cache nommé `yams-vN`. **Toujours bumper le numéro** à chaque déploiement
 significatif pour forcer l'invalidation du cache sur tous les appareils.
-Numéro actuel en production : `yams-v53` (la prochaine mise en ligne passera à `yams-v54`).
+Numéro actuel en production : `yams-v54` (la prochaine mise en ligne passera à `yams-v55`).
 
 ## Workflow Git
 
@@ -445,6 +445,11 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   blocage hors production. Les règles des cases sont dans avent.js, donc lisibles d'avance.
 
 ## Version actuelle
+
+**1.16.5** — (2026-12-01) Classements, onglet Défi de décembre : les deux colonnes (grille et mini-jeu) affichent tout
+le classement, sans « Tout voir ». Pilotage : le pavé « Lancées par joueur » devient « Jouées par joueur », lancées ou
+terminées : pour chaque joueur et chaque mode (Solo, Défi, Mont Yams), le plus grand du nombre de lancements
+(`events` game_start) et du nombre de publications, pour compter une partie dont le lancement n'a pas été enregistré.
 
 **1.16.4** — échange de mini-jeux (demande de Clément le 2026-11-29) : case 2 La tour, case 12 Dé-Tan, case 4 Tape le
 lutin, case 14 Le métro des dés. Les fichiers gardent leur ancien préfixe : le numéro de case vient de `?case=` (Dé-Tan,

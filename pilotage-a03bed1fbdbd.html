@@ -367,9 +367,15 @@ function renderDetail(data,el,mont){
 }
 
 async function renderPseudoCards(events,scores,parcours,daily,startUtc){
-  // Lancées par joueur
-  const launched={};
-  events.forEach(e=>{if(e.pseudo)launched[e.pseudo]=(launched[e.pseudo]||0)+1;});
+  // Jouées par joueur : lancées OU terminées. Sans identifiant de partie, on prend, pour chaque
+  // joueur et chaque mode, le plus grand des deux nombres (lancements, publications) : une partie
+  // dont le lancement n'a pas été enregistré mais la fin oui compte quand même.
+  const cat=m=>m==='local'?'solo':m==='daily'?'defi':'mont';
+  const lanc={},fini={};const add=(o,p,c)=>{if(!p)return;(o[p]=o[p]||{})[c]=(o[p][c]||0)+1;};
+  events.forEach(e=>add(lanc,e.pseudo,cat(e.mode)));
+  scores.forEach(s=>add(fini,s.pseudo,'solo'));daily.forEach(s=>add(fini,s.pseudo,'defi'));parcours.forEach(s=>add(fini,s.pseudo,'mont'));
+  const launched={};for(const p of new Set([...Object.keys(lanc),...Object.keys(fini)]))
+    launched[p]=['solo','defi','mont'].reduce((a,c)=>a+Math.max(lanc[p]?.[c]||0,fini[p]?.[c]||0),0);
   const launchedArr=Object.entries(launched).sort((a,b)=>b[1]-a[1]);
   const launchedMax=launchedArr[0]?.[1]||1;
 
@@ -391,7 +397,8 @@ async function renderPseudoCards(events,scores,parcours,daily,startUtc){
 
   document.getElementById('sel-pseudo').innerHTML=`
     <div class="card">
-      <div class="card-title">Lancées par joueur</div>
+      <div class="card-title">Jouées par joueur</div>
+      <div style="font-size:10px;color:#555;margin:-8px 0 10px">lancées ou terminées</div>
       ${barList(launchedArr,'',launchedMax)}
     </div>
     <div class="card">
