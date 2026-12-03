@@ -201,6 +201,7 @@ if(!/(^|\.)monyams\.app$/.test(location.hostname)){
 }
 function trackEvent(type,evtMode,nb_players,pseudo,score,level_id,nb_cols){
   const m=evtMode==='solo'?'local':evtMode;
+  if(type==='game_start')noterJoueurArrive(pseudo);
   fetch(SB_URL+'/events',{method:'POST',headers:{...SB_HDR,'Prefer':'return=minimal'},
     body:JSON.stringify({type,mode:m,nb_players,pseudo:pseudo||null,score:score??null,level_id:level_id||null,nb_cols:nb_cols||null})}).catch(()=>{});
 }
@@ -226,6 +227,61 @@ function suiviGrille(type,o){
       body:corps,keepalive:true}).catch(()=>{});
   }catch(e){}
 }
+// Provenance des nouveaux visiteurs (1.16.7). À la toute première visite d'un appareil
+// (aucune clé yams_ en mémoire, relevé par le script de l'en-tête avant tout le reste),
+// on note d'où il vient dans grille_events, ligne `arrivee:<source>:<page>:<appareil>`,
+// puis `joueur:<source>:<page>:<appareil>` avec le prénom à sa première partie. La table
+// n'a pas d'autre champ texte libre que `type`, d'où ce format (aucun « : » dans les champs).
+// Source : paramètre ?s= des liens (wa-defi, wa-solo, partage, jeu, ou tout lien posté à la
+// main, par exemple ?s=reddit), sinon utm_source, sinon le site précédent (nom de domaine,
+// plus deux niveaux d'adresse pour un site qui n'est pas un moteur : reddit.com/r/boardgames), sinon
+// « direct ». Page : /, /en, /avent/7, /?feuille. Appareil : m téléphone, t tablette,
+// o ordinateur. Le site précédent est perdu par la redirection vers /en : l'en-tête le
+// garde dans sessionStorage (`yams_ref`) avant de rediriger. Lu par la page de pilotage.
+const ARRIVEE_KEY='yams_arrivee';
+const MOTEURS=/(^|\.)(google|bing|duckduckgo|qwant|ecosia|yahoo|yandex|startpage|lilo|brave|baidu)\.|googlequicksearchbox/;
+function nettoyer(v,n){return String(v).toLowerCase().replace(/[^a-z0-9._\/-]/g,'').slice(0,n)||'inconnu';}
+function sourceArrivee(q){
+  const s=q.get('s')||q.get('utm_source');
+  if(s)return nettoyer(s,30);
+  let ref=null;try{ref=sessionStorage.getItem('yams_ref');}catch(e){}
+  if(ref===null)ref=document.referrer;
+  if(!ref)return 'direct';
+  try{
+    const u=new URL(ref),h=(u.hostname||u.protocol.replace(':','')).replace(/^www\./,'');
+    if(/(^|\.)monyams\.app$/.test(h)||h===location.hostname)return nettoyer('site'+(u.pathname.replace(/\.html$/,'')||'/'),40);
+    const dossier=MOTEURS.test(h)?'':u.pathname.split('/').filter(Boolean).slice(0,2).join('/');
+    return nettoyer(h+(dossier?'/'+dossier:''),50);
+  }catch(e){return 'inconnu';}
+}
+function appareil(){
+  const ua=navigator.userAgent;
+  if(/iPad|Tablet/i.test(ua)||(/Android/i.test(ua)&&!/Mobile/i.test(ua))||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))return 't';
+  return /Mobi|iPhone|iPod|Android/i.test(ua)?'m':'o';
+}
+function noterArrivee(){
+  try{
+    const q=new URLSearchParams(location.search);
+    if(window.__nouveauVisiteur&&!localStorage.getItem(ARRIVEE_KEY)
+       &&!/bot|crawl|spider|slurp|lighthouse|preview|headless/i.test(navigator.userAgent)){
+      const page=(location.pathname.replace(/\.html$/,'').replace(/\/index$/,'/')||'/')+(q.has('feuille')?'?feuille':'');
+      const a={s:sourceArrivee(q),p:nettoyer(page,30),a:appareil()};
+      localStorage.setItem(ARRIVEE_KEY,JSON.stringify(a));
+      suiviGrille(`arrivee:${a.s}:${a.p}:${a.a}`);
+    }
+    // La marque du lien partagé ne doit pas repartir dans un partage suivant
+    if(q.has('s')){q.delete('s');history.replaceState(history.state,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);}
+  }catch(e){}
+}
+function noterJoueurArrive(pseudo){
+  try{
+    const a=JSON.parse(localStorage.getItem(ARRIVEE_KEY)||'null');
+    if(!a||a.j||!pseudo||estNomDefaut(pseudo))return;
+    a.j=1;localStorage.setItem(ARRIVEE_KEY,JSON.stringify(a));
+    suiviGrille(`joueur:${a.s}:${a.p}:${a.a||'?'}`);
+  }catch(e){}
+}
+noterArrivee();
 // Les lignes Paire et Brelan sont actives dans la feuille en cours
 function feuilleAvecBrelans(){return ROWS.includes('paire');}
 
@@ -2664,14 +2720,15 @@ function startDailyCountdown(){
   };
   tick();_dailyCountdown=setInterval(tick,30000);
 }
-const LIEN_PARTAGE='\nhttps://monyams.app'+(EN?'/en':'');
+// Lien des partages WhatsApp, marqué pour la provenance (1.16.7) : wa-defi ou wa-solo
+const lienPartage=ecran=>'\nhttps://monyams.app'+(EN?'/en':'/')+'?s=wa-'+ecran;
 function shareDaily(){
   const{score,rank,streak}=_dailyShare;
   const jour=new Date().toLocaleDateString(LOCALE,{day:'numeric',month:'long'});
   let txt=tr(`Mon Yams, Défi du Jour du ${jour}\n${score} pts`,`Mon Yams, Daily Challenge, ${jour}\n${score} pts`);
   if(rank)txt+=tr(`, ${rang(rank.rank)} sur ${rank.total} joueur${rank.total>1?'s':''}`,`, ${rang(rank.rank)} of ${rank.total} player${rank.total>1?'s':''}`);
   if(streak>0)txt+=tr(`\nSérie en cours : ${streak} jour${streak>1?'s':''}`,`\nCurrent streak: ${streak} day${streak>1?'s':''}`);
-  txt+=LIEN_PARTAGE;
+  txt+=lienPartage('defi');
   window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');
 }
 // ── FIN DE PARTIE SOLO ───────────────────────────────────
@@ -2733,7 +2790,7 @@ function shareSolo(){
   let txt=tr(`Mon Yams, mode ${variantName(cols)}\n${score} pts`,`Mon Yams, ${variantName(cols)} mode\n${score} pts`);
   if(rank)txt+=tr(`, ${rang(rank.rank)} sur ${rank.total} au classement de la semaine`,`, ${rang(rank.rank)} of ${rank.total} on this week's leaderboard`);
   if(record)txt+=tr('\nNouveau record personnel !','\nNew personal best!');
-  txt+=LIEN_PARTAGE;
+  txt+=lienPartage('solo');
   window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');
 }
 async function submitDailyScore(){

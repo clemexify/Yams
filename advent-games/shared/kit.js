@@ -213,7 +213,7 @@
 
     let partage='';
     $('b-partage').onclick=()=>{
-      const url='https://monyams.app/avent/'+n;
+      const url='https://monyams.app/avent/'+n+'?s=jeu';
       if(navigator.share){navigator.share({text:partage,url}).catch(()=>{});return;}
       navigator.clipboard?.writeText(partage+'\n'+url).then(()=>K.bulle(K.t('Score copié','Score copied'))).catch(()=>{});
     };

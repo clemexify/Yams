@@ -95,7 +95,7 @@ Deux fichiers HTML :
 - `dashboard.html` — dashboard local (ignoré par git)
 - `pilotage-a03bed1fbdbd.html` — dashboard public à URL secrète : `https://monyams.app/pilotage-a03bed1fbdbd.html`
 
-Sections : Aujourd'hui (KPIs + tunnel), Hier (KPIs + tunnel + détail), graphe 30 jours (Chart.js 4.4.1).
+Sections : Aujourd'hui (KPIs + tunnel, nouveaux joueurs et leur provenance depuis 1.16.7), Hier (KPIs + tunnel + détail), graphe 30 jours (Chart.js 4.4.1).
 Depuis le 2026-10-11 (page publique) :
 - frise "Assiduité sur 30 jours" : tous les joueurs ayant lancé au moins une partie sur les 30 jours qui
   finissent au jour sélectionné, un point par jour (vert si actif), triés par nombre de jours actifs ;
@@ -178,7 +178,7 @@ ni un pseudo changé à chaque tentative (pas de système de compte). Pour ferme
 
 Cache nommé `yams-vN`. **Toujours bumper le numéro** à chaque déploiement
 significatif pour forcer l'invalidation du cache sur tous les appareils.
-Numéro actuel en production : `yams-v54` (la prochaine mise en ligne passera à `yams-v55`).
+Numéro actuel en production : `yams-v55` (la prochaine mise en ligne passera à `yams-v56`).
 
 ## Workflow Git
 
@@ -445,6 +445,29 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   blocage hors production. Les règles des cases sont dans avent.js, donc lisibles d'avance.
 
 ## Version actuelle
+
+**1.16.7** — (2026-12-03) provenance des nouveaux visiteurs. À la toute première visite d'un appareil (aucune clé `yams_`
+en mémoire, relevé dans le script de l'en-tête : `window.__nouveauVisiteur`), `noterArrivee()` (app.js) écrit dans
+`grille_events` une ligne `arrivee:<source>:<page>:<appareil>`, puis `noterJoueurArrive()` une ligne
+`joueur:<source>:<page>:<appareil>` avec le prénom à sa première partie (appelée par `trackEvent('game_start')`).
+- Source : paramètre `?s=` des liens (`wa-defi` et `wa-solo` pour WhatsApp en fin de Défi ou de partie Solo, `partage` pour
+  une case du calendrier, `jeu` pour un score de mini-jeu, ou tout lien posté à la main, par exemple `?s=reddit`), sinon
+  `utm_source`, sinon le site précédent (`google.fr`, `site/regles`, et deux niveaux d'adresse pour un site qui n'est pas un
+  moteur : `reddit.com/r/boardgames`), sinon `direct`. Page : `/`, `/en`, `/avent/7`, `/feuille`. Appareil : `m` téléphone,
+  `t` tablette, `o` ordinateur. Aucun « : » dans les champs (nettoyés par `nettoyer()`).
+- Le paramètre `s` est retiré de l'adresse après lecture. Le site précédent, perdu par la redirection vers `/en`, est gardé
+  par l'en-tête dans `sessionStorage.yams_ref`. Robots et navigateurs headless exclus (pour tester en local : agent
+  utilisateur de téléphone, et service worker désinscrit).
+- La table n'a pas d'autre champ texte libre que `type`, d'où ce format, sans modification de la base.
+- **Pilotage** : carte « Nouveaux joueurs » sous « Jouées par joueur » (même définition que le KPI Nouveaux : prénom dont la
+  première partie a lieu ce jour ; pour chacun heure, source, page, appareil, parties lancées et finies, Défi, scores
+  publiés, jours revenus depuis ; à droite les appareils nouveaux par catégorie de source et leur taux de passage à une
+  partie ; mention des joueurs déjà connus sur un nouvel appareil). Section « D'où viennent les nouveaux (30 jours) » après
+  Évolution : premières visites par jour empilées par catégorie (moteurs, partages WhatsApp, partages du calendrier, réseaux
+  sociaux, pages du site, direct, autres sites) et tableau par source (visites, ont joué, taux, revenus un autre jour).
+- Kit des mini-jeux en `v=5`, `AVENT_JEUX_V` 32, service worker `yams-v55`.
+Constat qui a motivé la version : le 3 décembre, cinq nouveaux prénoms, aucune trace de leur provenance, et aucun n'a publié
+de score (le Défi se publie par un bouton : Amelie l'a fini à 747 sans publier).
 
 **1.16.6** — (2026-12-01) pilotage uniquement : plus aucune limite d'affichage (tous les joueurs dans « Jouées » et
 « Publications », tous les scores du Défi, « Scores Solo du jour » recalculés sur la page au lieu du top 5 de
@@ -855,6 +878,8 @@ pendant qu'une ligne arrive créerait un doublon de clé, donc un rejet silencie
 | `avent_fiche` | ouverture de la fiche d'une case ; `nb_cols` = numéro de la case |
 | `avent_jeu` | lancement d'un mini-jeu ; `nb_cols` = numéro de la case |
 | `avent_surprise` | clic sur le bouton doré du cadeau en fin de Défi ; `nb_cols` = numéro de la case |
+| `arrivee:<source>:<page>:<appareil>` | première visite d'un appareil (depuis 1.16.7), voir la version 1.16.7 |
+| `joueur:<source>:<page>:<appareil>` | première partie de ce nouvel appareil, avec le prénom (depuis 1.16.7) |
 
 `nb_cols` porte la variante choisie (1, 3 ou 5) et `brelans` l'état de l'option. Jusqu'à 1.10.0 le
 clic `grille_lien` quittait la page et partait en `navigator.sendBeacon` ; il ouvre désormais une

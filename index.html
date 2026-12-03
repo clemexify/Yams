@@ -19,6 +19,9 @@
 // navigateur réglé sur une autre langue que le français, est envoyé sur /en. Les robots
 // sont exclus : Googlebot se présente en anglais et verrait disparaître la page française.
 // Hors production le serveur local ne connaît pas /en : on passe par ?lang=en.
+// Provenance (1.16.7) : nouveau visiteur si aucune clé yams_ en mémoire, relevé ici avant
+// que les scripts du jeu n'écrivent quoi que ce soit. Voir noterArrivee() dans app.js.
+try{window.__nouveauVisiteur=!Object.keys(localStorage).some(function(k){return /^yams_/.test(k)&&k!=='yams_lang';});}catch(e){}
 (function(){try{
   var q=new URLSearchParams(location.search);
   if(q.get('lang')||/^\/en\/?$/.test(location.pathname)||/^\/avent(\/|$)/.test(location.pathname))return;
@@ -27,6 +30,7 @@
   var nav=(navigator.languages&&navigator.languages[0])||navigator.language||'fr';
   var en=choix?choix==='en':(!robot&&!/^fr\b/i.test(nav));
   if(!en)return;
+  try{sessionStorage.setItem('yams_ref',document.referrer||'');}catch(e){}
   if(/(^|\.)monyams\.app$/.test(location.hostname))location.replace('/en'+location.search+location.hash);
   else{q.set('lang','en');location.replace(location.pathname+'?'+q+location.hash);}
 }catch(e){}})();
@@ -262,7 +266,7 @@ if('serviceWorker' in navigator){
       </div>
     </div>
   </nav>
-  <div class="ml-version">v1.16.6</div>
+  <div class="ml-version">v1.16.7</div>
 </div>
 <div class="mov" id="mg" role="dialog" aria-modal="true">
   <div class="mbox mbox-grid">
@@ -560,8 +564,8 @@ if('serviceWorker' in navigator){
 <script src="mont.js?v=4"></script>
 <!-- Calendrier de l'avent : règles des cases, avant app.js qui peut reprendre un Défi en cours -->
 <script src="avent-regles.js?v=32"></script>
-<script src="app.js?v=63"></script>
-<script src="avent.js?v=38"></script>
+<script src="app.js?v=65"></script>
+<script src="avent.js?v=39"></script>
 <script src="noel.js?v=5"></script>
 <script data-goatcounter="https://clemex.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>

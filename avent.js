@@ -207,7 +207,7 @@ async function aventClassement(n){
 }
 function aventPartager(n){
   const cfg=AVENT_CASES[n],c=(aventEtat().cases||{})[n]||{};
-  const url='https://monyams.app/avent/'+n;
+  const url='https://monyams.app/avent/'+n+'?s=partage';
   const nom=aventNomJeu(cfg);
   const txt=tr(`🎄 Case ${n} du calendrier de l'avent de Mon Yams : ${nom}.`,`🎄 Door ${n} of the Mon Yams advent calendar: ${nom}.`)
     +(c.jeu?tr(` Mon record : ${c.jeu.best}, à toi !`,` My best: ${c.jeu.best}, your turn!`):'');
@@ -217,7 +217,7 @@ function aventPartager(n){
 
 // ── Mini-jeu, dans une iframe par-dessus le calendrier ──
 // À augmenter à chaque modification des jeux, sinon le navigateur garde l'ancienne version
-const AVENT_JEUX_V=31;
+const AVENT_JEUX_V=32;
 let aventJeuN=null,aventJeuRun=null,aventAttente=null;
 function aventJouerJeu(n){
   const cfg=AVENT_CASES[n],c=(aventEtat().cases||{})[n]||{};

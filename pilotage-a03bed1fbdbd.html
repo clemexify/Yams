@@ -94,6 +94,15 @@ tr:last-child td{border:none}
 .totaux{font-size:11px;color:#7f7a96;margin:-4px 0 12px}
 .totaux b{color:#e8e8f0;font-weight:700}
 .empty{color:#555;font-size:12px;padding:8px 0}
+/* Nouveaux joueurs (1.16.7) */
+.nv-grid{display:grid;grid-template-columns:2fr 1fr;gap:20px}
+.nv-grid>div{min-width:0}
+.nv-tunnel{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11px;color:#7f7a96;margin:-4px 0 12px}
+.nv-tunnel b{color:#e8e8f0;font-weight:700}
+.nv-src{display:inline-flex;align-items:center;gap:6px}
+.nv-pt{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.nv-dim{color:#555}
+.av-table td.ok{color:#27c47e}
 
 /* Calendrier de l'avent */
 .av-table th,.av-table td{padding:6px 8px 6px 0;white-space:nowrap}
@@ -111,7 +120,7 @@ tr:last-child td{border:none}
   .kpi-row.c6{grid-template-columns:repeat(3,1fr)}
   .grid.g3,.grid.g3e,.grid.g4{grid-template-columns:1fr}
   .frise-row,.frise-axe{grid-template-columns:80px 1fr 34px;gap:8px}
-  .grid.g2{grid-template-columns:1fr}
+  .grid.g2,.nv-grid{grid-template-columns:1fr}
   body{padding:16px}
   .sep{margin:0 -16px 24px}
 }
@@ -137,6 +146,10 @@ tr:last-child td{border:none}
   <div class="section-title"><span class="dot"></span> <span id="sel-label">...</span></div>
   <div id="sel-kpis" class="kpi-row c6"><div class="loading"><span class="spin"></span></div></div>
   <div id="sel-pseudo" class="grid g3e" style="margin-top:12px"></div>
+  <div class="card" style="margin-top:12px">
+    <div class="card-title" id="nouveaux-titre">Nouveaux joueurs</div>
+    <div id="nouveaux"><div class="loading"><span class="spin"></span></div></div>
+  </div>
   <div class="card" style="margin-top:12px">
     <div class="card-title" id="frise-titre">Assiduité sur 30 jours</div>
     <div id="frise"><div class="loading"><span class="spin"></span></div></div>
@@ -195,6 +208,23 @@ tr:last-child td{border:none}
     </div>
     <div class="chart-wrap"><canvas id="timeline-chart"></canvas></div>
   </div>
+</div>
+
+<!-- PROVENANCE DES NOUVEAUX -->
+<div class="section">
+  <div class="section-title"><span class="dot red"></span> D'où viennent les nouveaux (30 jours)</div>
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-title">Premières visites par jour</div>
+      <div class="totaux" id="tot-prov"></div>
+      <div class="chart-wrap"><canvas id="prov-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Par source</div>
+      <div style="overflow-x:auto"><table class="av-table" id="prov-table"></table></div>
+    </div>
+  </div>
+  <div style="font-size:10px;color:#555;margin-top:8px">Suivi depuis la version 1.16.7 (3 décembre 2026) : un appareil est compté à sa toute première visite, robots exclus. « Ont joué » : a lancé une partie avec un prénom. « Revenus » : a rejoué un autre jour que celui de sa première partie. Les applications (Instagram, SMS…) ne donnent souvent pas le site précédent et tombent en « Direct ». Pour suivre un lien que tu postes toi-même, ajoute-lui <b>?s=nom</b> (par exemple monyams.app/?s=reddit).</div>
 </div>
 
 <!-- JOUEURS CUMULÉS -->
@@ -631,21 +661,25 @@ async function loadDayData(){
   document.getElementById('sel-pseudo').innerHTML='<div class="loading"><span class="spin"></span></div>';
   document.getElementById('frise').innerHTML='<div class="loading"><span class="spin"></span></div>';
   document.getElementById('sel-detail').innerHTML='<div class="loading"><span class="spin"></span></div>';
+  document.getElementById('nouveaux').innerHTML='<div class="loading"><span class="spin"></span></div>';
 
   const startUtc=getParisBound(selectedDate);
   const endUtc=getParisBound(next);
   const su=encodeURIComponent(startUtc),eu=encodeURIComponent(endUtc);
 
-  const [selData,prevData,events,scores,parcours,daily,montEv,montPub]=await Promise.all([
+  const [selData,prevData,events,scores,parcours,daily,montEv,montPub,arrivees,joueursArr,fins]=await Promise.all([
     rpc('get_dashboard_day',{p_date:selectedDate}),
     rpc('get_dashboard_day',{p_date:prev}),
     // toutes les lignes de la journée, par pages de 1000 (plus aucun plafond silencieux)
-    fetchAll(`${SB_URL}/events?select=pseudo,mode,nb_cols&type=eq.game_start&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`),
+    fetchAll(`${SB_URL}/events?select=pseudo,mode,nb_cols,ts&type=eq.game_start&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`),
     fetchAll(`${SB_URL}/scores?select=pseudo,score&created_at=gte.${su}&created_at=lt.${eu}&order=created_at.asc`),
     fetchAll(`${SB_URL}/parcours_scores?select=pseudo,score&created_at=gte.${su}&created_at=lt.${eu}&order=created_at.asc`),
     fetchAll(`${SB_URL}/daily_scores?select=pseudo,score&date=eq.${selectedDate}&order=score.desc`),
     fetchAll(`${SB_URL}/events?select=type,level_id,pseudo&level_id=like.mont-*&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`).catch(()=>[]),
     fetchAll(`${SB_URL}/parcours_scores?select=level_id,pseudo,score&level_id=like.mont-*&created_at=gte.${su}&created_at=lt.${eu}&order=created_at.asc`).catch(()=>[]),
+    fetchAll(`${SB_URL}/grille_events?select=type,pseudo,ts&type=like.arrivee:*&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`).catch(()=>[]),
+    fetchAll(`${SB_URL}/grille_events?select=type,pseudo,ts&type=like.joueur:*&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`).catch(()=>[]),
+    fetchAll(`${SB_URL}/events?select=pseudo&type=eq.game_end&ts=gte.${su}&ts=lt.${eu}&order=ts.asc`).catch(()=>[]),
   ]);
 
   window.scoresDuJour=Array.isArray(scores)?scores:[];
@@ -659,7 +693,132 @@ async function loadDayData(){
     startUtc
   );
   renderDetail(selData,document.getElementById('sel-detail'),{ev:Array.isArray(montEv)?montEv:[],pub:Array.isArray(montPub)?montPub:[]});
+  await renderNouveaux({arr:arrivees||[],jou:joueursArr||[],events:events||[],fins:fins||[],scores:scores||[],daily:daily||[],parcours:parcours||[],startUtc,endUtc});
   await renderFrise();
+}
+
+// ── PROVENANCE DES NOUVEAUX (1.16.7) ─────────────────────
+// Lignes de grille_events écrites par app.js (noterArrivee) : `arrivee:<source>:<page>:<appareil>`
+// à la première visite d'un appareil, `joueur:<source>:<page>:<appareil>` avec le prénom à sa
+// première partie. Les sources sont regroupées en catégories pour les graphes.
+const CAT_SRC=[
+  {k:'moteur',l:'Moteurs de recherche',c:'#6c63ff',t:s=>/(^|\.)(google|bing|duckduckgo|qwant|ecosia|yahoo|yandex|startpage|lilo|brave|baidu)\.|googlequicksearchbox/.test(s)},
+  {k:'wa',l:'Partages WhatsApp',c:'#27c47e',t:s=>/^wa(-|$)/.test(s)},
+  {k:'avent',l:'Partages du calendrier',c:'#f5c842',t:s=>s==='partage'||s==='jeu'},
+  {k:'social',l:'Réseaux sociaux',c:'#ff6b9d',t:s=>/facebook|instagram|^t\.co|twitter|^x\.com|reddit|tiktok|linkedin|pinterest|youtube|snapchat|messenger|discord|telegram|^fb$|^insta/.test(s)},
+  {k:'site',l:'Pages du site',c:'#4ecdc4',t:s=>s.startsWith('site')},
+  {k:'direct',l:'Direct',c:'#7f7a96',t:s=>s==='direct'},
+  {k:'autre',l:'Autres sites',c:'#ff6b6b',t:()=>true}];
+const catSource=s=>CAT_SRC.find(c=>c.t(s||''));
+const LIB_SRC={'wa-defi':'WhatsApp, fin de Défi','wa-solo':'WhatsApp, fin de partie Solo','wa':'WhatsApp',
+  'partage':'case du calendrier partagée','jeu':'score de mini-jeu partagé','direct':'favori ou lien sans site',
+  'googlequicksearchbox':'appli Google','com.google.android.googlequicksearchbox':'appli Google'};
+const libSource=s=>LIB_SRC[s]||(s.startsWith('site/')?'page '+s.slice(4):s.startsWith('site')?'site':s);
+function libPage(p){
+  if(!p||p==='/')return'accueil';if(p==='/en')return'accueil anglais';
+  const m=p.match(/^\/avent\/?(\d*)/);if(m)return m[1]?'case '+m[1]:'calendrier';
+  if(p.includes('feuille'))return'feuille de score';return p;
+}
+const LIB_APP={m:'téléphone',t:'tablette',o:'ordinateur'};
+function decProv(t){const r=String(t).split(':');return{s:r[1]||'?',p:r[2]||'/',a:r[3]||''};}
+function heureParis(ts){return new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'});}
+function pastilleSrc(s){const c=catSource(s);return`<span class="nv-src"><span class="nv-pt" style="background:${c.c}"></span>${esc(libSource(s))}</span>`;}
+const inListe=ps=>'('+ps.map(p=>'"'+String(p).replace(/"/g,'\\"')+'"').join(',')+')';
+
+// Jours distincts (Paris) où chaque prénom a lancé une partie après `apresUtc`
+async function joursApres(pseudos,apresUtc){
+  const out={};if(!pseudos.length)return out;
+  const rows=await fetchAll(`${SB_URL}/events?select=pseudo,ts&type=eq.game_start&pseudo=in.${encodeURIComponent(inListe(pseudos))}&ts=gte.${encodeURIComponent(apresUtc)}&order=ts.asc`).catch(()=>[]);
+  rows.forEach(r=>{(out[r.pseudo]=out[r.pseudo]||new Set()).add(jourParis(r.ts));});
+  return out;
+}
+
+// Carte « Nouveaux joueurs » du jour sélectionné. Un nouveau joueur = un prénom dont la toute
+// première partie a lieu ce jour (même définition que le KPI « Nouveaux », à la casse près).
+// Sa provenance vient de la ligne `joueur:` du même prénom, quand l'appareil est nouveau.
+async function renderNouveaux(d){
+  const el=document.getElementById('nouveaux');
+  const defaut=p=>!p||p==='Joueur'||p==='Player';
+  const prov={};d.jou.forEach(r=>{if(r.pseudo&&!prov[r.pseudo])prov[r.pseudo]={...decProv(r.type),ts:r.ts};});
+  // Premier lancement du jour par prénom
+  const premier={};d.events.forEach(e=>{if(!defaut(e.pseudo)&&!premier[e.pseudo])premier[e.pseudo]=e.ts;});
+  const candidats=[...new Set([...Object.keys(premier),...Object.keys(prov)])];
+  // A-t-il déjà joué avant ce jour ? Une requête d'une ligne par prénom.
+  const anciens=new Set();
+  await Promise.all(candidats.map(async p=>{
+    try{const r=await fetch(`${SB_URL}/events?select=id&type=eq.game_start&pseudo=eq.${encodeURIComponent(p)}&ts=lt.${encodeURIComponent(d.startUtc)}&limit=1`,{headers:HDR});
+      const j=await r.json();if(Array.isArray(j)&&j.length)anciens.add(p);}catch(e){}
+  }));
+  const nouveaux=candidats.filter(p=>!anciens.has(p)&&premier[p]);
+  const revenus=await joursApres(nouveaux,d.endUtc);
+  const compte=(rows,p)=>rows.filter(r=>r.pseudo===p).length;
+  const lignes=nouveaux.map(p=>({p,pr:prov[p],h:premier[p],
+    lan:compte(d.events,p),fin:compte(d.fins,p),
+    defi:d.events.some(e=>e.pseudo===p&&e.mode==='daily'),
+    pub:compte(d.scores,p)+compte(d.daily,p)+compte(d.parcours,p),
+    rev:revenus[p]?revenus[p].size:0})).sort((a,b)=>a.h<b.h?-1:1);
+  const auj=selectedDate===todayParis();
+  // Appareils nouveaux et leurs sources (y compris ceux qui n'ont pas joué)
+  const parCat={};d.arr.forEach(r=>{const c=catSource(decProv(r.type).s);parCat[c.k]=(parCat[c.k]||0)+1;});
+  const nbJoue=d.jou.length,nbFin=lignes.filter(l=>l.fin).length,nbPub=lignes.filter(l=>l.pub).length,nbRev=lignes.filter(l=>l.rev).length;
+  const deja=Object.keys(prov).filter(p=>anciens.has(p));
+  document.getElementById('nouveaux-titre').textContent=`Nouveaux joueurs (${lignes.length})`;
+  const table=lignes.length?`<div style="overflow-x:auto"><table class="av-table">
+    <tr><th>Prénom</th><th>Heure</th><th>Arrivé par</th><th>Page</th><th>Appareil</th><th class="n">Parties</th><th class="n">Finies</th><th>Défi</th><th class="n">Publiés</th><th>${auj?'Revenu':'Revenu depuis'}</th></tr>
+    ${lignes.map(l=>`<tr><td>${esc(l.p)}</td><td class="dim">${heureParis(l.h)}</td>
+      <td>${l.pr?pastilleSrc(l.pr.s):'<span class="nv-dim">inconnu</span>'}</td>
+      <td class="${l.pr?'':'dim'}">${l.pr?esc(libPage(l.pr.p)):'·'}</td>
+      <td class="${l.pr?'':'dim'}">${l.pr?(LIB_APP[l.pr.a]||'·'):'·'}</td>
+      <td class="n">${l.lan}</td><td class="n">${l.fin}</td><td class="${l.defi?'ok':'dim'}">${l.defi?'oui':'·'}</td>
+      <td class="n ${l.pub?'ok':'dim'}">${l.pub}</td>
+      <td class="${l.rev?'ok':'dim'}">${auj?'·':(l.rev?l.rev+' j':'non')}</td></tr>`).join('')}</table></div>`
+    :'<div class="empty">Aucun nouveau joueur</div>';
+  const cats=CAT_SRC.filter(c=>parCat[c.k]).map(c=>[c.l,parCat[c.k],c.c]);
+  const pl=(n,un,plus)=>`<b>${n}</b> ${n>1?plus:un}`;
+  el.innerHTML=`<div class="nv-tunnel">
+      <span>${pl(lignes.length,'nouveau joueur','nouveaux joueurs')}</span>
+      <span>· ${pl(nbFin,'a fini une partie','ont fini une partie')}</span>
+      <span>· ${pl(nbPub,'a publié un score','ont publié un score')}</span>
+      ${auj?'':`<span>· ${pl(nbRev,'est revenu depuis','sont revenus depuis')}</span>`}
+    </div>
+    <div class="nv-grid"><div>${table}
+      ${lignes.some(l=>!l.pr)?'<div style="font-size:10px;color:#555;margin-top:8px">Provenance « inconnu » : appareil déjà venu avant (sous un autre prénom ou sans prénom), ou partie lancée avant la version 1.16.7.</div>':''}
+      ${deja.length?`<div style="font-size:10px;color:#555;margin-top:6px">Nouvel appareil d'un joueur déjà connu : ${deja.map(p=>esc(p)+' ('+esc(libSource(prov[p].s))+')').join(', ')}.</div>`:''}
+    </div>
+    <div><div class="card-title" style="margin-bottom:4px">Appareils nouveaux</div>
+      <div class="totaux" style="margin:0 0 10px">${pl(d.arr.length,'première visite','premières visites')}${d.arr.length?`, dont <b>${nbJoue}</b> avec une partie (${Math.round(nbJoue/d.arr.length*100)} %)`:''}</div>${cats.length?cats.map(([l,n,c])=>`<div class="av-l"><span class="nv-src"><span class="nv-pt" style="background:${c}"></span>${l}</span><b style="color:#e8e8f0">${n}</b></div>`).join(''):'<div class="empty">Aucune première visite suivie</div>'}</div></div>`;
+}
+
+// Section « D'où viennent les nouveaux » sur 30 jours
+async function loadProvenance(){
+  const jours=joursJusqua(todayParis(),30);
+  const su=encodeURIComponent(getParisBound(jours[0]));
+  const [arr,jou]=await Promise.all([
+    fetchAll(`${SB_URL}/grille_events?select=type,ts&type=like.arrivee:*&ts=gte.${su}&order=ts.asc`).catch(()=>[]),
+    fetchAll(`${SB_URL}/grille_events?select=type,pseudo,ts&type=like.joueur:*&ts=gte.${su}&order=ts.asc`).catch(()=>[])]);
+  // Graphe : premières visites par jour, empilées par catégorie
+  const labels=jours.map(j=>fmtDate(j).slice(0,5));
+  const ds=CAT_SRC.map(c=>({label:c.l,backgroundColor:c.c,borderWidth:0,stack:'a',
+    data:jours.map(j=>arr.filter(r=>jourParis(r.ts)===j&&catSource(decProv(r.type).s).k===c.k).length)}))
+    .filter(x=>x.data.some(v=>v));
+  miniChart('prov-chart',labels,ds.length?ds:[{label:'Premières visites',data:jours.map(()=>0),backgroundColor:'#333'}],'bar');
+  const ch=miniCharts['prov-chart'];ch.options.scales.x.stacked=true;ch.options.scales.y.stacked=true;ch.options.plugins.legend.display=ds.length>0;ch.update();
+  // Revenus : joueurs qui ont relancé une partie un autre jour que leur première
+  const premierJour={};jou.forEach(r=>{if(r.pseudo&&!premierJour[r.pseudo])premierJour[r.pseudo]=jourParis(r.ts);});
+  const jrs=await joursApres(Object.keys(premierJour),getParisBound(jours[0]));
+  const revenu=p=>[...(jrs[p]||[])].some(j=>j>premierJour[p]);
+  // Tableau par source détaillée, trié par catégorie puis volume
+  const t={};const ajoute=(s,champ)=>{(t[s]=t[s]||{v:0,j:0,r:0})[champ]++;};
+  arr.forEach(r=>ajoute(decProv(r.type).s,'v'));
+  jou.forEach(r=>{const s=decProv(r.type).s;ajoute(s,'j');if(revenu(r.pseudo))t[s].r++;});
+  const ordre=s=>CAT_SRC.indexOf(catSource(s));
+  const srcs=Object.keys(t).sort((a,b)=>ordre(a)-ordre(b)||t[b].v-t[a].v);
+  const tot=srcs.reduce((o,s)=>({v:o.v+t[s].v,j:o.j+t[s].j,r:o.r+t[s].r}),{v:0,j:0,r:0});
+  const pc=(a,b)=>b?Math.round(a/b*100)+' %':'·';
+  document.getElementById('tot-prov').innerHTML=`<b>${tot.v}</b> appareils nouveaux · <b>${tot.j}</b> ont joué (${pc(tot.j,tot.v)}) · <b>${tot.r}</b> revenus un autre jour`;
+  document.getElementById('prov-table').innerHTML=srcs.length?`<tr><th>Source</th><th class="n">Visites</th><th class="n">Ont joué</th><th class="n">Taux</th><th class="n">Revenus</th></tr>
+    ${srcs.map(s=>`<tr><td>${pastilleSrc(s)}</td><td class="n">${t[s].v}</td><td class="n">${t[s].j}</td><td class="n">${pc(t[s].j,t[s].v)}</td><td class="n ${t[s].r?'ok':'dim'}">${t[s].r}</td></tr>`).join('')}`
+    :'<tr><td class="dim">Aucune première visite suivie pour l\'instant</td></tr>';
 }
 
 // ── CHART ────────────────────────────────────────────────
@@ -738,6 +897,7 @@ async function loadAll(){
     rpc('get_dashboard_timeline',{p_days:730}),
     loadDayData(),
     loadGrilles(),
+    loadProvenance().catch(e=>console.warn('provenance',e)),
     loadAvent().catch(e=>console.warn('avent',e))
   ]);
   if(Array.isArray(timeline)){timelineData=timeline;updateChart();updateCumulChart();}
