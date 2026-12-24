@@ -2091,6 +2091,7 @@ function showBadgeToast(badge){
 function _processToast(){
   if(!_toastQueue.length){_toastBusy=false;return;}
   _toastBusy=true;
+  if(document.body.classList.contains('av-jeu-on')){setTimeout(_processToast,1000);return;} // pas par-dessus un mini-jeu ou la case oubliée
   const b=_toastQueue.shift();
   const el=document.getElementById('badge-toast');
   if(!el){_toastBusy=false;return;}
@@ -2817,6 +2818,7 @@ async function submitDailyScore(){
       ]);
       _dailyShare={score,rank,streak};
       fillDailyTiles(rank,streak);
+      if(typeof aventOubliPublie==='function')aventOubliPublie();
     }else{btn.textContent=tr('Publier mon score','Post my score');}
   }catch(e){btn.disabled=false;btn.textContent=tr('Publier mon score','Post my score');}
 }
@@ -2889,7 +2891,7 @@ function friseDefilante(el,defil,auDefilement){
 }
 // Décembre : le classement du Défi et celui du mini-jeu de la case, côte à côte, en entier
 let lbDate=null;
-const lbCase=d=>{const m=/^2026-12-(\d\d)$/.exec(d||'');const n=m?+m[1]:0;return n&&typeof AVENT_CASES!=='undefined'&&AVENT_CASES[n]?.jeu?n:0;};
+const lbCase=d=>{const m=/^2026-12-(\d\d)$/.exec(d||'');const n=m?+m[1]:0;return n&&typeof AVENT_CASES!=='undefined'&&AVENT_CASES[n]?.jeu&&!(n===25&&typeof avent25Cachee==='function'&&avent25Cachee())?n:0;};
 function lbLigne(rang,pseudo,score,moi,etoile){
   return`<div class="lb-r${moi?' moi':''}${rang===1?' or':''}"><span class="lb-rg">${rang}</span><span class="lb-nm">${escapeHtml(pseudo)}</span><span class="lb-sc">${score}${etoile?'<i>★</i>':''}</span></div>`;}
 async function lbJeu(n){
@@ -3090,7 +3092,7 @@ function endGame(){
     document.getElementById('sd-date-end').textContent=fmtJourLong(getDailyDateStr());
     // Calendrier de l'avent : la carte de fin nomme la case et sa grille
     {const v=getDailyVariant(),k=document.querySelector('#se-daily .dcard-kicker');
-     if(k)k.textContent=v?.avent?tr(`Case ${v.avent} · ${v.name}`,`Door ${v.avent} · ${v.name}`):tr('Défi du Jour','Daily Challenge');}
+     if(k)k.textContent=v?.avent===25?tr(`25 décembre · ${v.name}`,`December 25 · ${v.name}`):v?.avent?tr(`Case ${v.avent} · ${v.name}`,`Door ${v.avent} · ${v.name}`):tr('Défi du Jour','Daily Challenge');}
     // Les tuiles rang et série ne se remplissent qu'après publication : c'est
     // aussi ce qui donne une raison concrète de publier.
     document.getElementById('se-daily-submit').style.display='flex';

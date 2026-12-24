@@ -23,6 +23,7 @@ const AVENT_JEUX={
   20:{f:'20-lutins-zombies',nom:['La nuit des lutins zombies','Night of the Zombie Elves']},21:{f:'21-coup-d-oeil',nom:['Coup d\'œil','Quick Eye']},
   22:{f:'22-le-100-m',nom:['Le 100 m des dés','The Dice 100 m']},23:{f:'23-awale',nom:['L\'awalé du lutin','The Elf\'s Awale']},
   24:{f:'24-traineaux-en-approche',nom:['Traîneaux en approche','Sleighs Inbound']},
+  25:{f:'25-la-buche',nom:['La bûche','The Yule Log']},
 };
 
 // ── Le programme des grilles de Yams de décembre (validé avec Clément le 2026-11-26) ──
@@ -56,6 +57,8 @@ const AVENT_PROGRAMME=[
   [22,"L'étoile sèche",'The Dry Star','etoile',['normal','seche','milieu'],'suites'],
   [23,'Le dernier paquet','The Last Parcel','cadeau bonus',['normal','cadeau','double'],'brelans'],
   [24,'Yams de Noël','Christmas Yams','etoile feu cadeau',['normal','desc','asc','cadeau','double'],'brelans'],
+  // case bonus du 25, ajoutée le 2026-12-24 ; un seul mode, le Cadeau (demande de Clément)
+  [25,'Joyeux Noël','Merry Christmas','cadeau',['normal','milieu','cadeau','triple'],'base'],
 ];
 // La règle affichée se compose des modes du jour, puis des colonnes particulières
 const REGLES_MODES={
@@ -195,6 +198,6 @@ function aventBande(){
   if(cfg.bonus)bits.push(aventCtx.bonusDispo&&!aventCtx.bonusTour?`<span class="avb-x on">✦ ${tr('lancer bonus','bonus roll')}</span>`:`<span class="avb-x">${tr('bonus utilisé','bonus used')}</span>`);
   el.hidden=false;
   // Toucher le bandeau relit la règle complète du jour
-  el.innerHTML=`<button type="button" class="avb" onclick="aventRegle()" aria-label="${tr('Relire la règle du jour','Read the rules of the day')}"><span class="avb-t">${tr('Case','Door')} ${aventCtx.n}<b>${AT(cfg.titre)}</b></span>${bits.join('')}</button>`;
+  el.innerHTML=`<button type="button" class="avb" onclick="aventRegle()" aria-label="${tr('Relire la règle du jour','Read the rules of the day')}"><span class="avb-t">${aventCtx.n===25?tr('25 décembre','December 25'):tr('Case','Door')+' '+aventCtx.n}<b>${AT(cfg.titre)}</b></span>${bits.join('')}</button>`;
 }
 

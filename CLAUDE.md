@@ -24,7 +24,7 @@ Stack : HTML/CSS/JS vanilla + Supabase (PostgreSQL + PostgREST).
 - `mont.js`, `mont-bot.js`, `mont-niveaux.js` — le Mont Yams, chargés **avant** `app.js` ; `bots/` — réseaux des 8 boss
 - `bot-lab/` — laboratoire du bot (R&D, non déployé), voir son README
 - `avent-regles.js` — règles des cases du calendrier (variantes du Défi du jour de décembre), chargé **avant** `app.js`
-- `avent.js` — calendrier de l'avent, chargé **après** `app.js` ; `advent-games/` — mini-jeux du calendrier ; `noel.js` — thème de Noël
+- `avent.js` — calendrier de l'avent, chargé **après** `app.js` ; `advent-games/` — mini-jeux du calendrier (`shared/kit.js` socle, `shared/scene3d.js` moteur 3D) ; `noel.js` — thème de Noël
 - `sw.js` — Service Worker (cache versioning, bump le numéro à chaque déploiement important)
 - `regles.html` — page statique SEO sur les règles, accessible via `/regles`
 - `grille-yams.html` — choix et impression des grilles PDF, accessible via `/grille-yams`
@@ -178,7 +178,7 @@ ni un pseudo changé à chaque tentative (pas de système de compte). Pour ferme
 
 Cache nommé `yams-vN`. **Toujours bumper le numéro** à chaque déploiement
 significatif pour forcer l'invalidation du cache sur tous les appareils.
-Numéro actuel en production : `yams-v55` (la prochaine mise en ligne passera à `yams-v56`).
+Numéro actuel en production : `yams-v56` (la prochaine mise en ligne passera à `yams-v57`).
 
 ## Workflow Git
 
@@ -326,16 +326,16 @@ chargé **après** `app.js`, et dans le bloc « THÈME DE NOËL » en fin de `st
   périmée en cache empilait les décorations en haut de page (vécu sur Villodoku).
 - **À faire** : le calendrier lui-même (contenu des 24 cases à décider).
 
-## Calendrier de l'avent (en cours, lot 1 et premier jet du lot 2 le 2026-11-23)
+## Calendrier de l'avent (en ligne depuis le 2026-11-27, case 25 ajoutée le 2026-12-24)
 
-Du 1er au 24 décembre 2026 (la case bonus du 25 a été retirée le 2026-11-27, demande de Clément : le calendrier
-s'arrête le 24), tout jouable jusqu'au 31. **Badge « Noël »** (« Xmas » en anglais) posé en pastille sur l'onglet
+Du 1er au 24 décembre 2026, plus une case bonus le 25 (retirée le 2026-11-27, remise le 2026-12-24 à la demande de
+Clément, voir 1.17.0), tout jouable jusqu'au 31. **Badge « Noël »** (« Xmas » en anglais) posé en pastille sur l'onglet
 Défi de l'accueil les jours de case (`#mt-noel`, `updateDailyDesc()`), à la place de « Spécial Noël » dans le titre. Chaque case :
 un défi Yams (variante), qui **se débloque une fois le Défi du jour terminé** (décision de Clément,
 c'est une récompense), puis un mini-jeu d'arcade débloqué par le défi. **Pas de compte** : prénom
 et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version anglaise prévue.
 - **Lot 1 (fait)** : écran `#sav` (24 portes dans un ordre mélangé fixe, `AVENT_ORDRE`,
-  sans case 25 depuis le 2026-11-27), entrée « Calendrier de l'avent » en tête du menu, **étoile scintillante** sur
+  la 25 en grande porte à la fin), entrée « Calendrier de l'avent » en tête du menu, **étoile scintillante** sur
   le bouton menu et sur l'entrée tant qu'il y a du nouveau (avant le 1er : calendrier jamais
   ouvert ; ensuite : case du jour pas encore vue). Visible du 23 novembre au 6 janvier.
   État local : `localStorage.yams_avent` (`vu`, `cases[n].defi/jeu`).
@@ -366,11 +366,11 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   (`aventJeuOuvert()`). Les jours de décembre sans case préparée gardent la rotation habituelle.
   Modifier une case passée réécrit la variante affichée dans l'historique du Défi.
   **Programme des 24 jours** (validé avec Clément le 2026-11-26, `AVENT_PROGRAMME` dans avent-regles.js) :
-  chaque jour du 1er au 24 a sa grille inédite, combinant quatre modes (`feu` feu d'artifice, `bonus` lancer
+  chaque jour du 1er au 25 a sa grille inédite, combinant quatre modes (`feu` feu d'artifice, `bonus` lancer
   bonus, `cadeau`, `etoile` dé étoile), les colonnes classiques, la Milieu, la Double ×2 et la nouvelle
   **Triple ×3** (`triple`, points triplés si posés au 1er lancer, bonus +90 à partir de 180, `tripleActif()`),
   avec ou sans Paire et Brelan, ou avec les suites. 2 à 4 colonnes en semaine, 4 ou 5 le week-end. La règle
-  affichée est composée des modes du jour (`REGLES_MODES`, `REGLES_COLS`). Le 25 garde la rotation du Défi.
+  affichée est composée des modes du jour (`REGLES_MODES`, `REGLES_COLS`). Le 25 a la sienne depuis 1.17.0.
   **Lancer bonus** : une fois par partie, au 3e lancer, le bouton propose « ✦ Bonus » (`aventBonusPossible()`,
   `aventUtiliserBonus()`) ; le 4e lancer est tiré d'un générateur à part (graine du Défi + numéro du tour + 50),
   donc mêmes dés pour tous, sauvegardé avec la partie. Le Cadeau = colonne inédite **Cadeau** (`cadeau`, en-tête ✦ rouge) :
@@ -445,6 +445,30 @@ et `localStorage` comme aujourd'hui. Hébergement OVH, pas Vercel. Version angla
   blocage hors production. Les règles des cases sont dans avent.js, donc lisibles d'avance.
 
 ## Version actuelle
+
+**1.17.0** — (2026-12-24) case bonus du 25 décembre : **La bûche** (`advent-games/25-la-buche.html`), débloquée comme les
+autres par le Défi du jour, « Joyeux Noël » (N, ↕, ✦, ×3, sans dé étoile ni lancer bonus, à la demande de Clément). `AVENT_NB` passe à 25 :
+grande porte pleine largeur sous les 24 (`.av-porte.bonus`), compteur sur 25, page `/avent/25` au déploiement, pilotage.
+La case 25 existait déjà dans `advent_cases`, aucune modification de la base.
+- **Choix du jeu** d'après les 621 parties de mini-jeux jouées du 1er au 24 : les plus rejoués (La tour, 256 parties à elle
+  seule, puis Tir aux dés, Dés tranchés, Le lancer du sucre d'orge) ont un geste simple, une partie courte et une erreur visible.
+- **Principe** : le dé de l'invité donne la part (1 à 6 crans), on touche pour trancher. Chaque écart entame la réserve ;
+  à zéro, c'est fini. Cinq invités font une tablée, dont les parts réussies forment une main de Yams (×4). Mêmes dés pour
+  tous : huit mains écrites (`MAINS`, yams en huitième), puis graine fixe. Règle nouvelle à chaque tablée (`tours`).
+- **Rivaux** : `aventRivaux()` (avent.js) envoie au jeu le classement de la case (message `avent-rivaux`) ; les joueurs à
+  dépasser viennent à table sous leur prénom, avec « Ton record ».
+- **Vraie 3D** : `advent-games/shared/scene3d.js`, moteur WebGL 1 écrit à la main, sans bibliothèque (maillages générés,
+  matières procédurales, ombres portées, halos). Définition abaissée seule si l'appareil peine. **Le navigateur headless
+  gstack n'a pas de WebGL** : tester avec Playwright et Chrome (`--use-angle=metal --enable-gpu`).
+- **Recette** : deux agents critiques (gameplay 7 puis 8/10, esthétique 7,5 puis 8,5/10), Défi du 25 joué en entier par un robot
+  en français et en anglais (48 tours, aucun écart). Fluidité mesurée sur Mac seulement, pas sur téléphone.
+- Accès de test : `__buche()` (état), `__buche.trancher()`, `__buche.rivaux([...])`.
+- **La case oubliée** (`advent-games/25-oubli.html`, 3D, environ 9 s, bouton Passer) : en fin de Défi du 25, le père Noël
+  recompte son calendrier, s'aperçoit que la 25 manque, court la chercher et la plaque. Elle démarre 1,8 s après la
+  publication du score, ou 7 s après la fin de partie (`aventOubli*` dans avent.js) ; si elle ne charge pas en 6 s, le cadeau
+  habituel la remplace. La porte 25 reste cachée jusque-là (`avent25Cachee()`), et devient visible pour tous le 26. Accès de
+  test : `__oubli.T`. Les badges attendent la fin de la scène ou du mini-jeu (`_processToast()`, `body.av-jeu-on`).
+- Kit des mini-jeux en `v=6` : Espace ou Entrée ne relance une partie qu'une fois l'écran de fin affiché.
 
 **1.16.7** — (2026-12-03) provenance des nouveaux visiteurs. À la toute première visite d'un appareil (aucune clé `yams_`
 en mémoire, relevé dans le script de l'en-tête : `window.__nouveauVisiteur`), `noterArrivee()` (app.js) écrit dans

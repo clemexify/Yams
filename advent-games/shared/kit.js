@@ -232,7 +232,7 @@
       partage=K.t(`🎄 ${K.T(cfg.titre)}, case ${n} du calendrier de l'avent de Mon Yams : ${K.nb(sc)} points. À toi !`,
         `🎄 ${K.T(cfg.titre)}, door ${n} of the Mon Yams advent calendar: ${K.nb(sc)} points. Your turn!`);
       $('f-pub').innerHTML=window.AventPont&&AventPont.dansCalendrier?`<p class="pub-l">${K.t('Publication du score…','Posting your score…')}</p>`:'';
-      setTimeout(()=>$('v-fin').classList.add('on'),o.delai??700);
+      setTimeout(()=>{if(K.etat==='fin')$('v-fin').classList.add('on');},o.delai??700);
     };
 
     // Publication du score, pilotée par la page du calendrier : prénom demandé s'il est
@@ -273,7 +273,9 @@
     zt.addEventListener('pointerup',haut);zt.addEventListener('pointercancel',haut);
     window.addEventListener('keydown',e=>{
       if(document.activeElement?.tagName==='INPUT')return;
-      if((e.key===' '||e.key==='Enter')&&K.etat!=='jeu'&&K.etat!=='pause'&&document.activeElement?.tagName!=='BUTTON'){e.preventDefault();lancer();return;}
+      if((e.key===' '||e.key==='Enter')&&K.etat!=='jeu'&&K.etat!=='pause'&&document.activeElement?.tagName!=='BUTTON'){e.preventDefault();
+        // pas de relance tant que l'écran de fin n'est pas affiché : une touche de trop le ferait manquer
+        if(K.etat!=='fin'||$('v-fin').classList.contains('on'))lancer();return;}
       if(e.key==='Escape'||e.key==='p'){if(K.etat==='jeu')K.pause();else if(K.etat==='pause')$('b-reprendre').click();return;}
       if(K.etat==='jeu'&&cfg.touche){cfg.touche(e.key,true,e);if(e.key.startsWith('Arrow')||e.key===' ')e.preventDefault();}
     });

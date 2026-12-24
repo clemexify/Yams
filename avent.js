@@ -12,16 +12,18 @@ const AVENT_FIN='2026-12-31';     // dernier jour où les cases restent jouables
 const AVENT_VISIBLE='2026-11-23'; // l'entrée de menu et le compte à rebours apparaissent
 const AVENT_RETRAIT='2027-01-06'; // le calendrier disparaît du menu
 const AVENT_KEY='yams_avent';
-const AVENT_NB=24;                // 24 cases, du 1er au 24 décembre (plus de case bonus le 25)
+const AVENT_NB=25;                // 24 cases, plus la case bonus du 25 décembre (La bûche)
 
 const aventProd=/(^|\.)monyams\.app$/.test(location.hostname);
 // Ordre des portes sur la grille : mélangé une fois pour toutes, comme un vrai calendrier
-const AVENT_ORDRE=[7,15,2,21,11,4,18,9,23,1,13,6,20,16,3,10,24,8,14,19,5,22,12,17];
+const AVENT_ORDRE=[7,15,2,21,11,4,18,9,23,1,13,6,20,16,3,10,24,8,14,19,5,22,12,17,25]; // la 25 en dernier : grande porte sur toute la largeur
 
 function aventEtat(){
   try{return JSON.parse(localStorage.getItem(AVENT_KEY))||{};}catch(e){return{};}
 }
 function aventSauver(s){try{localStorage.setItem(AVENT_KEY,JSON.stringify(s));}catch(e){}}
+
+const aventLibre=!aventProd&&new URLSearchParams(location.search).get('avent_libre')==='1';
 
 // ── Jour à Paris, d'après le serveur ──────────────────────
 // En-tête Date d'une requête sur notre propre domaine (le service worker ne la met pas
@@ -56,6 +58,14 @@ function aventJoursAvant(){
   return Math.max(0,Math.round((Date.parse(AVENT_DEBUT+'T00:00:00Z')-Date.parse(aventJour+'T00:00:00Z'))/864e5));
 }
 
+// La case 25, « oubliée par le père Noël » : invisible partout (calendrier, classements) tant que le Défi
+// du 25 n'est pas terminé, puis révélée par une scène à la fin de la partie (aventOubli). À partir du 26,
+// elle est là pour tout le monde.
+function avent25Cachee(){
+  return aventJour<=aventDate(25)&&!(aventEtat().cases||{})[25]?.defi&&!aventLibre;
+}
+const aventNbVisible=()=>avent25Cachee()?24:AVENT_NB;
+
 // ── Nouveauté signalée sur le bouton menu ─────────────────
 // Avant le 1er décembre : tant que le calendrier n'a jamais été ouvert.
 // Ensuite : tant que la case du jour n'a pas été vue.
@@ -88,6 +98,7 @@ function aventSousTitre(){
       :tr(`Première case le mardi 1er décembre, dans ${j} jours.`,`First door opens on Tuesday, December 1, in ${j} days.`);
   }
   const n=aventCaseDuJour();
+  if(n===25&&avent25Cachee())return tr('Les 24 cases sont ouvertes. Mais le père Noël a l\'air de chercher quelque chose…','All 24 doors are open. But Santa seems to be looking for something…');
   if(n)return tr(`Case ${n} ouverte aujourd'hui.`,`Door ${n} is open today.`);
   return aventJour<=AVENT_FIN
     ?tr('Toutes les cases restent jouables jusqu\'au 31 décembre.','Every door stays playable until December 31.')
@@ -96,26 +107,27 @@ function aventSousTitre(){
 function aventPorte(n){
   const s=aventEtat(),c=(s.cases||{})[n]||{};
   const ouverte=aventCaseOuverte(n),jour=aventCaseDuJour()===n,faite=!!c.jeu;
-  const cls='av-porte'+(ouverte?' ouverte':'')+(jour?' jour':'')+(faite?' faite':'');
+  const cls='av-porte'+(ouverte?' ouverte':'')+(jour?' jour':'')+(faite?' faite':'')+(n===25?' bonus':'');
   const etiq=ouverte
     ?(faite?tr(`Case ${n}, terminée`,`Door ${n}, done`):tr(`Case ${n}, ouverte`,`Door ${n}, open`))
     :tr(`Case ${n}, ouvre le ${aventTitreDate(n)}`,`Door ${n}, opens on ${aventTitreDate(n)}`);
   return`<button type="button" class="${cls}" onclick="aventToucher(${n},this)" aria-label="${etiq}">`+
-    `<span class="av-num">${n}</span>`+
+    `<span class="av-num">${n}</span>`+(n===25?`<span class="av-bonus">${tr('Case bonus','Bonus door')}</span>`:'')+
     (faite?'<span class="av-ok" aria-hidden="true">✓</span>':'')+
     `</button>`;
 }
 function aventRendre(){
   const g=document.getElementById('av-grille');if(!g)return;
-  g.innerHTML=AVENT_ORDRE.map(aventPorte).join('');
+  g.innerHTML=AVENT_ORDRE.filter(n=>n<=aventNbVisible()).map(aventPorte).join('');
   document.getElementById('av-sous').textContent=aventSousTitre();
   const s=aventEtat(),faites=Object.values(s.cases||{}).filter(c=>c.jeu).length;
-  document.getElementById('av-compte').textContent=`${faites}/24`;
+  document.getElementById('av-compte').textContent=`${faites}/${aventNbVisible()}`;
 }
 // Suivi pour la page de pilotage : table grille_events (sans contrainte), le numéro de case
 // dans nb_cols. Types : avent_ouvert, avent_fiche, avent_jeu, avent_surprise.
 function aventSuivi(type,n){try{if(typeof suiviGrille==='function')suiviGrille(type,{cols:n||null});}catch(e){}}
 function ouvrirAvent(n){
+  if(n===25&&avent25Cachee())n=null; // lien partagé avant l'heure : pas de révélation
   aventSuivi('avent_ouvert',n);
   document.getElementById('smr')?.classList.remove('on'); // règles de première visite
   show('sav');
@@ -146,7 +158,6 @@ function aventMessage(t){
 // Jour manqué (décision de Clément le 2026-11-23) : le Défi de ce jour n'est plus
 // jouable, mais le mini-jeu de la case s'ouvre librement.
 // Hors production, ?avent_libre=1 ouvre aussi le mini-jeu du jour sans jouer le Défi.
-const aventLibre=!aventProd&&new URLSearchParams(location.search).get('avent_libre')==='1';
 
 function aventPseudo(){return localStorage.getItem(PLAYER_NAME_KEY)||localStorage.getItem(DAILY_PSEUDO_KEY)||NOM_DEFAUT;}
 function aventDefiDuJourFait(){
@@ -217,7 +228,7 @@ function aventPartager(n){
 
 // ── Mini-jeu, dans une iframe par-dessus le calendrier ──
 // À augmenter à chaque modification des jeux, sinon le navigateur garde l'ancienne version
-const AVENT_JEUX_V=32;
+const AVENT_JEUX_V=36;
 let aventJeuN=null,aventJeuRun=null,aventAttente=null;
 function aventJouerJeu(n){
   const cfg=AVENT_CASES[n],c=(aventEtat().cases||{})[n]||{};
@@ -228,7 +239,15 @@ function aventJouerJeu(n){
   const w=document.getElementById('av-jeu'),f=document.getElementById('av-jeu-if');
   f.title=aventNomJeu(cfg);
   f.src=`advent-games/${cfg.jeu.f}.html?case=${n}&lang=${EN?'en':'fr'}&v=${AVENT_JEUX_V}`;
+  // La bûche invite les joueurs du classement à table
+  if(n===25)f.onload=()=>aventRivaux(n);else f.onload=null;
   w.hidden=false;document.body.classList.add('av-jeu-on');
+}
+async function aventRivaux(n){
+  try{
+    const r=await aventRpc('advent_board',{p_num:n,p_kind:'jeu',p_limit:50}),moi=aventPseudo().toLowerCase();
+    if(aventJeuN===n)aventVersJeu({type:'avent-rivaux',rivaux:(r||[]).filter(x=>x.pseudo.toLowerCase()!==moi).map(x=>({pseudo:x.pseudo,score:x.score}))});
+  }catch(e){}
 }
 function aventFermerJeu(){
   aventSolder();
@@ -301,6 +320,12 @@ function aventApresDefiDuJour(){
   if(!c.defi){c.defi={score:dj.score,jour:dj.date};aventSauver(s);}
   const cfg=AVENT_CASES[n];
   if(!el)return;
+  if(n===25&&neuf&&cfg.jeu){el.classList.remove('anim');el.innerHTML='';aventOubli();return;}
+  aventBoutonFin(n,neuf);
+}
+// Le bouton doré du mini-jeu, sous le score, précédé la première fois d'un cadeau qui s'ouvre
+function aventBoutonFin(n,neuf){
+  const el=document.getElementById('se-avent'),cfg=AVENT_CASES[n];if(!el)return;
   const bouton=cls=>`<button class="av-debloque${cls}" onclick="aventSuivi('avent_surprise',${n});ouvrirAvent(${n})"><span>✦</span>`+
     (cfg.jeu?tr('Mini-jeu débloqué','Mini-game unlocked'):tr(`Case ${n} du calendrier terminée`,`Door ${n} of the calendar done`))+
     `<b>${cfg.jeu?aventNomJeu(cfg):AT(cfg.titre)}</b></button>`;
@@ -312,6 +337,41 @@ function aventApresDefiDuJour(){
       `<span class="avc-l">${tr('Ta surprise du jour…','Your surprise of the day…')}</span></div>`+bouton(' avc-cache');
   }else el.innerHTML=bouton('');
 }
+
+// ── Le 25 : la case oubliée ──
+// La scène (advent-games/25-oubli.html) se charge derrière l'écran de fin. Elle démarre une fois le score
+// publié, ou au bout de 7 s, pour laisser voir son score et le publier. Si elle ne peut pas s'afficher
+// (hors ligne, pas de 3D), le cadeau habituel la remplace.
+let aventOub=null;
+function aventOubli(){
+  aventOubliRetirer();
+  aventOub={debut:0,minuteur:setTimeout(aventOubliJouer,7000)};
+}
+function aventOubliPublie(){if(aventOub&&!aventOub.cadre){clearTimeout(aventOub.minuteur);aventOub.publie=true;aventOub.minuteur=setTimeout(aventOubliJouer,1800);}}
+function aventOubliJouer(){
+  const o=aventOub;if(!o||o.cadre)return;
+  // le joueur a quitté l'écran de fin, ou il est en train d'écrire son prénom : on ne l'interrompt pas
+  if(!document.getElementById('se')?.classList.contains('on')){aventOubliRetirer();aventBoutonFin(25,false);return;}
+  if(document.activeElement?.id==='sd-pseudo-end'){o.minuteur=setTimeout(aventOubliJouer,3000);return;}
+  const f=o.cadre=document.createElement('iframe');
+  f.id='av-oubli';f.title=tr('La case oubliée','The forgotten door');f.allow='autoplay';
+  const publie=o.publie||document.getElementById('se-daily-done').style.display!=='none';
+  f.src=`advent-games/25-oubli.html?lang=${EN?'en':'fr'}&pub=${publie?1:0}&v=${AVENT_JEUX_V}`;
+  document.body.appendChild(f);
+  o.minuteur=setTimeout(()=>{aventOubliRetirer();aventBoutonFin(25,true);},6000);
+}
+function aventOubliRetirer(){if(aventOub){clearTimeout(aventOub.minuteur);aventOub.cadre?.remove();aventOub=null;document.body.classList.remove('av-jeu-on');}}
+window.addEventListener('message',e=>{
+  const o=aventOub;if(!o?.cadre||e.source!==o.cadre.contentWindow||!e.data)return;
+  const ty=e.data.type;
+  if(ty==='oubli-pret'){clearTimeout(o.minuteur);o.cadre.classList.add('on');document.body.classList.add('av-jeu-on');o.cadre.focus();}
+  else if(ty==='oubli-echec'){aventOubliRetirer();aventBoutonFin(25,true);}
+  else if(ty==='oubli-ouvrir'||ty==='oubli-fermer'){
+    aventBoutonFin(25,false);
+    if(ty==='oubli-ouvrir'){aventSuivi('avent_surprise',25);ouvrirAvent(25);}
+    aventOubliRetirer();
+  }
+});
 
 // ── Démarrage ─────────────────────────────────────────────
 // Adresse /avent/N (copie de l'accueil fabriquée au déploiement), ou ?avent=N en local.

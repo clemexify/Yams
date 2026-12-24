@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>La case oubliée | Mon Yams</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b1020;color:#fff;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  font-family:ui-rounded,'SF Pro Rounded',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bulle{position:fixed;left:0;top:0;padding:11px 17px;border-radius:20px;background:#fffaf0;color:#2a1a14;font-weight:800;font-size:17px;white-space:nowrap;
+  box-shadow:0 6px 22px rgba(0,0,0,.4);opacity:0;will-change:transform}
+#bulle::after{content:'';position:absolute;right:46px;bottom:-9px;border:10px solid transparent;border-top-color:#fffaf0;border-bottom:0}
+#bulle.on{opacity:1}
+#fin{position:fixed;left:0;right:0;bottom:0;padding:44px 22px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;
+  background:linear-gradient(transparent,rgba(8,10,22,.82) 38%);opacity:0;transform:translateY(24px);pointer-events:none;transition:opacity .45s,transform .45s cubic-bezier(.2,1.2,.4,1)}
+#fin.on{opacity:1;transform:none;pointer-events:auto}
+button{font:800 17px/1.2 inherit;font-family:inherit;border:0;border-radius:14px;padding:15px 22px;width:100%;max-width:340px;cursor:pointer;touch-action:manipulation}
+#ouvrir{background:linear-gradient(#ffd873,#eeb02e);color:#2b1a05;font-size:18px;font-weight:800;box-shadow:0 0 30px rgba(255,200,80,.45)}
+#retour{background:none;color:#e9e4f2;font-size:15px;font-weight:600;padding:9px}
+#passer{position:fixed;right:14px;top:calc(12px + env(safe-area-inset-top));width:auto;background:rgba(12,14,30,.5);color:#e9e4f2;font-size:14px;font-weight:600;padding:9px 15px;border-radius:99px;transition:opacity .3s}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="bulle" role="status" aria-live="polite"></div>
+<button id="passer"></button>
+<div id="fin"><button id="ouvrir"></button><button id="retour"></button></div>
+<script src="shared/kit.js?v=6"></script>
+<script src="shared/scene3d.js?v=3"></script>
+<script>
+// La case oubliée : jouée à la fin du Défi du 25 décembre (avent.js, aventOubli). Le père Noël admire
+// son calendrier, recompte, s'aperçoit qu'il manque la 25, court la chercher et la plaque à sa place.
+// Page à part, dans une iframe : prévient la page par messages (oubli-pret, oubli-echec, oubli-ouvrir,
+// oubli-fermer). Paramètre pub=1 : score déjà publié, le bouton de retour au score est inutile.
+(()=>{
+const K=Kit,t=K.t,D=Scene3D,M=D.M,G=D.G,PI=Math.PI,q=new URLSearchParams(location.search),$=i=>document.getElementById(i);
+const dire=m=>{if(parent!==window)parent.postMessage({type:m},location.origin);};
+const c_={},cc=h=>c_[h]||(c_[h]=D.coul(h)),DOUX=matchMedia('(prefers-reduced-motion:reduce)').matches;
+document.title=t('La case oubliée','The forgotten door')+' | Mon Yams';
+$('passer').textContent=t('Passer','Skip');$('ouvrir').textContent=t('Ouvrir la case 25','Open door 25');$('retour').textContent=t('Revenir à mon score','Back to my score');
+if(q.get('pub')==='1')$('retour').hidden=true,$('retour').style.display='none';
+$('ouvrir').onclick=()=>dire('oubli-ouvrir');$('retour').onclick=()=>dire('oubli-fermer');
+const cv=$('gl');let E=null;try{E=D.creer(cv);}catch(e){console.error(e);}
+if(!E){dire('oubli-echec');return;}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();dire('oubli-echec');});
+
+// ── Maillages ──
+const o={},m=(n,x)=>o[n]=E.maille(x),B=G.boite;
+m('sphere',G.sphere(32,22));m('tore',G.tore(1,.26));m('capsule',G.capsule(1,3));m('cube',B(1,1,1,.2,6));m('bois',B(1,1,1,.06,8));m('porte',B(1,1,1,.09,8));
+m('corps',G.tour([[0,0],[.98,0],[1.06,.05],[1.08,.16],[1.02,.5],[.9,1.1],[.74,1.7],[.55,2.12],[.34,2.35],[0,2.42]],36));
+m('cone',G.tour([[0,0],[1,0],[1,0],[.93,.25],[.72,.9],[.46,1.6],[.2,2.2],[.07,2.45],[0,2.5]],28));
+m('sapin',G.tour([[0,0],[1,0],[1,0],[.42,.9],[.72,.78],[.72,.78],[.3,1.6],[.5,1.5],[.5,1.5],[0,2.6]],22));
+m('sol',G.grille(G.mail(),60,60,(u,v)=>{const x=u*90-45,z=v*56-36,f=(x,z)=>.35*Math.sin(x*.32+1)*Math.cos(z*.27)+Math.max(0,-z-3)*.16+.12*Math.sin(x*.9+z*.6),e=.1,n=[f(x-e,z)-f(x+e,z),2*e,f(x,z-e)-f(x,z+e)],l=Math.hypot(...n);return[x,f(x,z)*Math.min(1,Math.hypot(x*.5,z)*.16),z,...n.map(w=>w/l),u,v];}));
+// ── Les portes : une planche de chiffres peints, 24 petites et la grande ──
+const X=j=>-3+2*(j%4),Y=j=>12.35-1.74*Math.floor(j/4),ORDRE=[7,15,2,21,11,4,18,9,23,1,13,6,20,16,3,10,24,8,14,19,5,22,12,17],Y25=1.66;
+const COUL=['#a81722','#1c6a43','#ece1cb','#b4802a'];
+const pl=document.createElement('canvas');pl.width=pl.height=1024;{const x=pl.getContext('2d');x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';
+  const case_=(X0,Y0,w,h,n,enc,px)=>{x.strokeStyle=enc;x.globalAlpha=.55;x.lineWidth=3;x.setLineDash([9,8]);K.rr(x,X0+13,Y0+13,w-26,h-26,16);x.stroke();x.setLineDash([]);x.globalAlpha=1;
+    x.fillStyle=enc;x.font=`800 ${px}px ui-rounded,"SF Pro Rounded",-apple-system,"Segoe UI",sans-serif`;x.fillText(n,X0+w/2,Y0+h/2+4);};
+  ORDRE.forEach((n,j)=>{const a=j%5,b=Math.floor(j/5),c=(j+Math.floor(j/4))%4;case_(a*204,b*150,200,146,n,c===2?'#a81722':'#fff3d6',84);});
+  case_(0,760,1020,220,'25','#5a2405',176);x.fillStyle='#5a2405';for(const s of[-1,1])for(let k=0;k<3;k++){const X1=510+s*(210+k*82),Y1=870,r=[30,22,16][k];x.beginPath();for(let i=0;i<10;i++){const a=i*PI/5-PI/2,R=i%2?r*.45:r;x.lineTo(X1+Math.cos(a)*R,Y1+Math.sin(a)*R);}x.fill();}}
+const Tn=E.texture(pl),face=(u0,v0,u1,v1)=>G.grille(G.mail(),1,1,(u,v)=>[u-.5,.5-v,0,0,0,1,u0+(u1-u0)*u,v0+(v1-v0)*v]);
+ORDRE.forEach((n,j)=>{const a=j%5,b=Math.floor(j/5);m('n'+j,face(a*204/1024,b*150/1024,(a*204+200)/1024,(b*150+146)/1024));});m('n25',face(0,760/1024,1020/1024,980/1024));
+// ── Visage peint ──
+const visage=h=>{const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d'),Y=122;x.lineCap='round';
+  for(const s of[-1,1]){const g=x.createRadialGradient(256+s*48,Y+18,0,256+s*48,Y+18,22);g.addColorStop(0,'rgba(226,84,84,.6)');g.addColorStop(1,'rgba(226,84,84,0)');x.fillStyle=g;x.fillRect(256+s*48-24,Y-6,48,48);
+    x.strokeStyle=x.fillStyle='#1d120e';if(h==='joie'){x.lineWidth=6;x.beginPath();x.arc(256+s*27,Y,10,PI*1.1,PI*1.9);x.stroke();}
+    else{const k=h==='choc'?1.45:1;if(h==='choc'){x.fillStyle='#fff';x.beginPath();x.ellipse(256+s*27,Y-2,15,17,0,0,7);x.fill();x.fillStyle='#1d120e';}x.beginPath();x.ellipse(256+s*27,Y-2,h==='choc'?6:7.5,h==='choc'?7:10,0,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(256+s*27+2.5,Y-6,2.8,0,7);x.fill();}
+    x.strokeStyle='#efe8dc';x.lineWidth=7;const d=h==='choc'?-9:0;x.beginPath();x.moveTo(256+s*15,Y-20+d);x.quadraticCurveTo(256+s*27,Y-28+d,256+s*39,Y-20+d);x.stroke();}
+  return E.texture(c);};
+const V={calme:visage('calme'),joie:visage('joie'),choc:visage('choc')};
+// ── Ciel ──
+const ciel=(()=>{const c=document.createElement('canvas');const L=Math.max(400,1024*innerWidth/innerHeight),W=L>700?2048:512;c.width=W;c.height=1024;const x=c.getContext('2d'),r=K.mulberry32(3),lx=L*.82;x.scale(W/L,1); // dessiné aux proportions de l'écran, sinon la lune s'étire
+  const g=x.createLinearGradient(0,0,0,800);g.addColorStop(0,'#0a1130');g.addColorStop(.55,'#20315f');g.addColorStop(1,'#5a6c9c');x.fillStyle=g;x.fillRect(0,0,L,1024);
+  for(let i=0;i<150*Math.max(1,L/512);i++){x.globalAlpha=.25+r()*.7;x.fillStyle='#e9f0ff';x.beginPath();x.arc(r()*L,r()*470,.5+r()*1.2,0,7);x.fill();}x.globalAlpha=1;
+  const l=x.createRadialGradient(lx,112,20,lx,112,170);l.addColorStop(0,'rgba(255,244,214,.55)');l.addColorStop(1,'rgba(255,244,214,0)');x.fillStyle=l;x.fillRect(lx-172,0,344,330);x.fillStyle='#fff6dc';x.beginPath();x.arc(lx,112,27,0,7);x.fill();
+  for(const[y,co,am]of[[560,'#33457a',34],[620,'#26365f',26]]){x.fillStyle=co;x.beginPath();x.moveTo(0,1024);for(let i=0;i<=L+8;i+=8)x.lineTo(i,y-am*Math.sin(i*.011+y)-am*.5*Math.sin(i*.031+y*2));x.lineTo(L+8,1024);x.fill();}
+  return E.texture(c);})();
+
+// ── Mise en scène ──
+const TX=[ // [début, fin, texte]
+  [1.7,3.0,['Et voilà, 24 cases !','There, 24 doors!']],[3.1,4.05,['22, 23, 24…','22, 23, 24…']],[4.3,5.3,['Oh non, la 25 !','Oh no, door 25!']],[8.75,99,['Ni vu, ni connu !','Nobody saw a thing!']]];
+const FIN=8.9,POSE=8.05;
+let T=0,dernier=0,pret=false,fini=false,sons=new Set(),cam={},qual=1,lent=0,flocons=Array.from({length:70},()=>({x:K.rnd(-1,1),y:K.rnd(-1,1),v:K.rnd(.04,.12),t:K.rnd(.05,.17),o:Math.random()*6,z:Math.random()})),bouffees=[];
+const li=(a,b)=>K.clamp((T-a)/(b-a),0,1),dx=u=>u*u*(3-2*u);
+const son=(n,a,f)=>{if(T>=a&&!sons.has(n)){sons.add(n);if(T-a<.4)try{f();}catch(e){}}};
+const bouffee=(x,y,z,n,v)=>{for(let i=0;i<n;i++)bouffees.push({x:x+K.rnd(-.5,.5),y:y+K.rnd(0,.4),z:z+K.rnd(-.3,.5),vx:K.rnd(-v,v),vy:K.rnd(.5,v),vz:K.rnd(0,v*.7),t:0,r:K.rnd(.07,.2)});};
+function pere(){ // position, pose et humeur du père Noël selon le temps
+  const p={x:14,y:0,z:3.3,ry:0,rz:0,bras:.35,v:V.calme,porte:0};
+  const pas=(a,n)=>Math.abs(Math.sin(a*n*PI));
+  if(T<1.7){const u=li(.5,1.7);p.x=K.lerp(9.5,2.35,u);p.y=pas(u,4)*.45;p.ry=-.75*(1-dx(li(1.5,1.9)));p.rz=Math.sin(u*4*PI)*.09;p.v=V.joie;}
+  else if(T<3){p.x=2.35;p.v=V.joie;p.bras=1.9;p.y=Math.abs(Math.sin((T-1.7)*7))*.22;p.ry=-.1;}
+  else if(T<4.1){p.x=2.35;const u=T-3;p.ry=PI-.55-dx(li(3.75,4.1))*(PI-.55)+Math.sin(u*9)*.05;p.bras=.5+.5*Math.abs(Math.sin(u*8));if(T<3.25)p.ry=dx(li(3,3.25))*(PI-.55);}
+  else if(T<5.05){p.x=2.35;p.v=V.choc;p.bras=2.5;const u=li(4.1,4.6);p.y=Math.sin(u*PI)*1.25;p.rz=T>4.6?Math.sin(T*34)*.045:0;}
+  else if(T<5.75){const u=li(5.05,5.75);p.v=V.choc;p.x=2.35+u*u*9;p.ry=1.35;p.y=pas(u,4)*.4;p.rz=-.24;p.bras=1.5;}
+  else if(T<7.4){const u=li(6.05,7.4);p.porte=1;p.bras=2.75;p.x=K.lerp(11.5,2.2,1-Math.pow(1-u,1.3));p.y=pas(u,5)*.38;p.ry=-.6*(1-dx(li(7.1,7.4)));p.rz=Math.sin(u*5*PI)*.07;}
+  else if(T<POSE){p.x=2.2;p.bras=T<7.72?3:2.1;p.porte=T<7.72?1:0;const u=li(7.4,7.72);p.y=T<7.72?-.25*Math.sin(u*PI):Math.sin(li(7.72,POSE)*PI)*.5;p.ry=-.25;}
+  else{const s=dx(li(8.5,8.95));p.x=2.2+1.15*s;p.y=T>8.6?Math.abs(Math.sin((T-8.6)*(T<FIN+2?6:2.2)))*(T<FIN+2?.4:.07):0;p.v=T<8.4?V.calme:V.joie;p.bras=T<8.5?.6:2.35;p.ry=-.12;}
+  return p;
+}
+function dessinPere(l,p){
+  const Bm=M.de(M.T(p.x,p.y,p.z),M.Y(p.ry),M.Z(p.rz),M.S(1.06)),T_=M.T,S=M.S,mat=[.55,0,.25,0],doux=[.9,0,.45,0],laq=[.28,0,.15,0];
+  const a=(n,mt,c,x)=>l.push({m:o[n],M:M.mul(Bm,mt),c:cc(c),r:mat,...x});
+  a('corps',M.id(),'#b3141c');a('tore',M.de(T_(0,.2,0),S(1,.75,1)),'#f4f1ea',{r:doux});a('tore',M.de(T_(0,1.12,0),S(.86,.5,.86)),'#1c1718',{r:laq});a('cube',M.de(T_(0,1.12,1.04),S(.44,.36,.14)),'#f0b63a',{r:[.24,1,0,0]});
+  for(const s of[-1,1]){const an=s*(PI-p.bras*.92-.1),av=p.bras>2.8?-.1:-.36;a('capsule',M.de(T_(s*.68,1.9,.12),M.Z(an),M.X(av),S(.2,.36,.2)),'#b3141c');a('sphere',M.de(T_(s*.68-Math.sin(an)*1.22,1.9+Math.cos(an)*1.16,.12+av*Math.cos(an)*1),S(.27)),'#f4f1ea',{r:doux});}
+  a('sphere',M.de(T_(0,3.02,0),M.Y(PI),S(.98,.94,.94)),'#e9b18b',{mat:'TEXTURE',tex:p.v,r:laq});
+  for(const[x,y,z,r]of[[0,2.32,.72,.5],[-.42,2.46,.62,.4],[.42,2.46,.62,.4],[-.68,2.74,.42,.33],[.68,2.74,.42,.33],[0,1.98,.68,.34],[-.24,2.14,.72,.32],[.24,2.14,.72,.32]])a('sphere',M.de(T_(x,y,z),S(r,r*1.08,r*.78)),'#f7f3ec',{r:doux});
+  if(p.v===V.choc)a('sphere',M.de(T_(0,2.6,1.08),S(.13,.17,.09)),'#4a1416',{r:laq});
+  for(const s of[-1,1])a('sphere',M.de(T_(s*.22,2.8,.94),M.Z(s*-.32),S(.29,.13,.15)),'#ffffff',{r:doux});
+  a('sphere',M.de(T_(0,2.98,.97),S(.15)),'#e08a72',{r:laq});const saut=p.v===V.choc?Math.max(0,p.y)*.35:0;
+  a('cone',M.de(T_(0,3.42+saut,-.05),M.Z(-.2),S(.86,.62,.86)),'#b3141c',{r:doux});a('tore',M.de(T_(0,3.45+saut,-.03),S(.82,.85,.8)),'#f4f1ea',{r:doux});a('sphere',M.de(T_(.33,4.98+saut,-.05),S(.26)),'#f7f3ec',{r:doux});
+}
+function image(tps,dt){
+  const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,2)*qual,pw=Math.round(w*d),ph=Math.round(h*d);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+  const asp=w/h,choc=T>POSE?Math.exp(-(T-POSE)*7)*Math.sin((T-POSE)*52)*.32:0,zoom=1+.1*(1-dx(li(0,1.4)))-.045*dx(li(8.05,8.9));
+  // tout le calendrier doit tenir, en largeur comme en hauteur
+  const DECAL=-.09,larg=Math.max(5.65,10.4*asp)*zoom,c=[0,6.7+choc,0],dd=36,yaw=.16-.1*dx(li(0,2.2))+Math.sin(tps*.3)*.012,pit=.1;
+  cam.c=c;cam.oeil=[c[0]+dd*Math.sin(yaw)*Math.cos(pit),c[1]+dd*Math.sin(pit),c[2]+dd*Math.cos(yaw)*Math.cos(pit)];
+  const f=2*Math.atan(larg/asp/dd),pj=M.persp(f,asp,8,110);pj[9]=DECAL;cam.VP=M.mul(pj,M.regarde(cam.oeil,c));cam.fy=1/Math.tan(f/2);cam.fx=cam.fy/asp;
+  const so=[-.5,.72,.62],sl=Math.hypot(...so);cam.sol=so.map(v=>v/sl);
+  const l=[],hl=[],p=pere(),or=[.24,.6,.1,.05];
+  l.push({m:o.sol,M:M.id(),c:cc('#8ea6dc'),r:[.9,0,.35,.0],plat:1});
+  // le calendrier : panneau, cadre, neige sur le toit
+  const bois={mat:'BOIS',c:cc('#6f4122'),c2:cc('#a0683a')},cadre={mat:'BOIS',c:cc('#4a2814'),c2:cc('#7b4a28')},Z=choc*.5,cal=M.X(choc*.03),P=(n,mt,x)=>l.push({m:o[n],M:M.mul(cal,mt),r:[.45,0,.15,0],...x});
+  P('bois',M.de(M.T(0,7.15,-.35),M.S(8.7,13.3,.5)),{...bois,b2:[.6,1.1,.5]});
+  for(const s of[-1,1])P('bois',M.de(M.T(s*4.45,7,-.2),M.S(.55,14.2,.95)),{...cadre,b2:[.5,1.2,.9]});
+  P('bois',M.de(M.T(0,.42,-.2),M.S(9.4,.55,1.05)),{...cadre,b2:[1.4,.5,1]});
+  for(const s of[-1,1])P('bois',M.de(M.T(s*2.5,14.6,-.15),M.Z(-s*.24),M.S(5.6,.5,1.4)),{...cadre,b2:[1.4,.5,1]});
+  const gl=T>POSE?(T-POSE):0;for(const s of[-1,1])P('sphere',M.de(M.T(s*2.55+s*gl*.35,14.98-Math.min(1,gl)*.12,-.1),M.Z(-s*.24),M.S(2.85,.33,.82)),{c:cc('#eaf1ff'),r:[.9,0,.4,.02]});
+  P('sphere',M.de(M.T(0,15.35,-.1),M.S(1.1,.34,.8)),{c:cc('#eaf1ff'),r:[.9,0,.4,.02]});
+  // les 24 portes : une vague de lumière à l'ouverture, un sursaut quand la 25 arrive
+  ORDRE.forEach((n,j)=>{const va=Math.max(0,1-Math.abs(T*9-1.5-(j%4)-Math.floor(j/4)*1.2)*.45),u=T-POSE-(5-Math.floor(j/4))*.035,sa=u>0&&u<.5?Math.sin(u/.5*PI)*.3*Math.exp(-u*3):0,cl=COUL[(j+Math.floor(j/4))%4];
+    const mt=M.de(M.T(X(j),Y(j)+sa*.5,.06+va*.3+sa),M.Z(sa*(j%2?.25:-.25)),M.S(1.8,1.54,.32));P('porte',mt,{c:cc(cl),r:[.35,0,.15,va*.22]});P('n'+j,M.de(mt,M.T(0,0,.512),M.S(.97,.95,1)),{mat:'TEXTURE',tex:Tn,c:cc(cl),r:[.35,0,.15,va*.22],plat:1});});
+  // l'emplacement vide, puis la 25
+  P('bois',M.de(M.T(0,Y25,-.08),M.S(7.9,1.72,.1)),{c:cc('#1c0f08'),r:[.95,0,0,0]});
+  let po=null;if(p.porte)po=[p.x,p.y+6.35,p.z,p.rz*.8,.74];
+  else if(T>=7.72){const u=li(7.72,POSE),e=u*u;po=[K.lerp(2.2,0,u),K.lerp(6.35,Y25,e)+Math.sin(u*PI)*1.6,K.lerp(3.3,.14,u),Math.sin(u*PI)*-.28,K.lerp(.74,1,u)];if(p.porte===0&&T>=POSE)po[2]+=Math.exp(-(T-POSE)*8)*.25*Math.abs(Math.sin((T-POSE)*24));}
+  if(po){const pu=T>FIN?.5+.5*Math.sin((T-FIN)*3.2):0,mt=M.de(M.T(po[0],po[1],po[2]),M.Z(po[3]),M.S(po[4]*(1+pu*.012)),M.S(7.8,1.66,.42)),x={c:cc('#f2b233'),r:[.3,.35,.15,.06+pu*.08]};
+    const po_=T>=7.72?M.mul(cal,mt):mt;l.push({m:o.porte,M:po_,...x},{m:o.n25,M:M.de(po_,M.T(0,0,.512),M.S(.985,.94,1)),mat:'TEXTURE',tex:Tn,...x,plat:1});
+    if(T>POSE){const f=Math.exp(-(T-POSE)*2.2);hl.push({p:[0,Y25,1.2],t:9,ty:3.6,c:[1,.68,.2],a:.5*f+.1*pu+.05});}}
+  // guirlande
+  for(let i=0;i<17;i++){const u=i/16,x=-4.3+8.6*u,s=x<0?-1:1,y=15.05-Math.abs(x)*.25-.55-Math.abs(Math.sin(u*PI*4))*.42,co=['#ff4b3a','#ffc23d','#4fd07c','#5aa2ff'][i%4],al=.45+.55*Math.max(0,Math.sin(tps*2.6+i*1.7));
+    P('sphere',M.de(M.T(x,y,.72),M.S(.14)),{c:cc(co),r:[.2,0,0,al],plat:1});hl.push({p:[x,y,.95],t:.75,c:cc(co),a:.6*al});}
+  // sapins, paquets
+  for(const[x,z,s,y]of[[-7.4,-5,2.6,.5],[7.6,-6.5,3.1,.8],[-10.5,-9,3.4,1.2],[11.5,-11,3.6,1.6],[-5.9,-1.6,1.25,.1]]){l.push({m:o.sapin,M:M.de(M.T(x,y,z),M.S(s,s*1.25,s)),c:cc('#174a35'),r:[.8,0,.3,0]});l.push({m:o.sapin,M:M.de(M.T(x,y+s*.34,z),M.S(s*.8,s*1.18,s*.8)),c:cc('#dfe9fb'),r:[.9,0,.4,0]});}
+  for(const[x,z,s,a,b,r]of[[-3.7,2.6,1.15,'#1d6b45','#f0b63a',.3],[-2.75,3.4,.72,'#a81722','#f4f1ea',-.35]]){const B0=M.de(M.T(x,s*.5,z),M.Y(r));l.push({m:o.porte,M:M.de(B0,M.S(s)),c:cc(a),r:[.35,0,.15,0]},{m:o.porte,M:M.de(B0,M.S(s*.22,s*1.02,s*1.02)),c:cc(b),r:[.3,0,.1,0]},{m:o.porte,M:M.de(B0,M.S(s*1.02,s*1.02,s*.22)),c:cc(b),r:[.3,0,.1,0]});
+    for(const k of[-1,1])l.push({m:o.tore,M:M.de(B0,M.T(k*s*.17,s*.6,0),M.Z(k*.7),M.X(PI/2),M.S(s*.17)),c:cc(b),r:[.3,0,.1,0]});}
+  if(p.x<13)dessinPere(l,p);
+  for(let i=bouffees.length-1;i>=0;i--){const b=bouffees[i];b.t+=dt;b.vy-=6*dt;b.x+=b.vx*dt;b.y=Math.max(.05,b.y+b.vy*dt);b.z+=b.vz*dt;const k=1-b.t/1.1;if(k<=0){bouffees.splice(i,1);continue;}l.push({m:o.sphere,M:M.de(M.T(b.x,b.y,b.z),M.S(b.r*k)),c:cc('#eef4ff'),r:[.9,0,.4,.03],plat:1});}
+  for(const f of flocons){f.y-=f.v*dt*(1+f.z);f.o+=dt;if(f.y<-1.05){f.y=1.05;f.x=K.rnd(-1,1);}const z=8+f.z*12,k=(dd-z)/dd;hl.push({p:[f.x*larg*1.15*k+Math.sin(f.o)*.25,c[1]+f.y*larg/asp*1.1*k+z*.1,z],t:f.t*(.8+f.z),c:[.85,.92,1],a:.75});}
+  E.expo=.6;E.rendre(cam,l,hl,ciel,tps);
+  // bulle au-dessus du père Noël
+  const tx=TX.find(b=>T>=b[0]&&T<b[1]),bu=$('bulle');bu.classList.toggle('on',!!tx);
+  if(tx){const s=K.T(tx[2]);if(bu.textContent!==s)bu.textContent=s;const v=M.point(cam.VP,[p.x,5.9+Math.max(0,p.y)*.4,p.z]),bx=(v[0]/v[3]*.5+.5)*w,by=(.5-v[1]/v[3]*.5)*h,L=bu.offsetWidth,g=K.clamp(bx-L+56,10,w-L-10),k=Math.min(1,(T-tx[0])*7);
+    bu.style.transform=`translate(${g}px,${by-bu.offsetHeight-8}px) scale(${.6+.4*k+Math.sin(k*PI)*.12})`;bu.style.transformOrigin=`${L-56}px 100%`;}
+}
+function evenements(){
+  for(let i=0;i<4;i++)son('p'+i,.75+i*.3,()=>{K.bruit(.06,.12,700);bouffee(pere().x,0,3.3,3,1.4);});
+  son('la',1.75,()=>[523,659,784].forEach((f,i)=>K.note(f,.22,'triangle',.1,i*.08)));
+  for(let i=0;i<3;i++)son('c'+i,3.2+i*.26,()=>K.note(660+i*70,.09,'triangle',.08));
+  son('oh',4.12,()=>{K.bip(740,.42,'triangle',.14,210);});son('chute',4.6,()=>{K.bruit(.1,.2,500);bouffee(2.35,0,3.3,8,2);});
+  son('file',5.05,()=>{K.bruit(.5,.16,1100);bouffee(2.6,0,3.3,16,2.8);});
+  for(let i=0;i<5;i++)son('r'+i,6.2+i*.26,()=>{K.bruit(.08,.2,380);K.bip(120,.08,'sine',.14,70);bouffee(pere().x,0,3.3,4,1.6);});
+  son('hop',7.72,()=>K.son('woosh'));
+  son('boum',POSE,()=>{K.bip(95,.35,'sine',.32,42);K.bruit(.16,.34,420);for(let i=0;i<34;i++)bouffee(K.rnd(-4,4),i%2?.8:14.6,1,1,2.4);});
+  son('air',8.4,()=>[392,523,523,523,587,659,659,659].forEach((f,i)=>{const r=[0,.17,.42,.5,.67,.84,1.09,1.17][i];K.note(f,.35,'triangle',.11,r);K.note(f*2,.25,'sine',.05,r);}));
+}
+const terminer=()=>{if(fini)return;fini=true;$('passer').style.opacity=0;$('passer').style.pointerEvents='none';$('fin').classList.add('on');};
+$('passer').onclick=()=>{T=FIN;['p0','p1','p2','p3','la','c0','c1','c2','oh','chute','file','r0','r1','r2','r3','r4','hop','boum','air'].forEach(n=>sons.add(n));};
+if(DOUX)$('passer').onclick();
+let av=0;function boucle(n){const e=n-av;av=n;const dt=Math.min(.033,e/1000);
+  if(e>27&&e<200){if(++lent>30&&qual>.55){qual-=.15;lent=0;}}else lent=Math.max(0,lent-.5);
+  if(!document.hidden){T+=dt;evenements();image(n/1000,dt);if(T>=FIN)terminer();}
+  if(!pret){pret=true;dire('oubli-pret');}requestAnimationFrame(boucle);}
+requestAnimationFrame(boucle);
+window.__oubli={get T(){return T;},set T(v){T=v;}};
+})();
+</script>
+</body>
+</html>
